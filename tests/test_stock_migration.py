@@ -30,6 +30,13 @@ class InventoryMigrationTest(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT total, kitchenStatus FROM sales').fetchone(),
                          (15000, None))
 
+    def test_photo_migration_keeps_menu_and_sales_snapshot(self):
+        self.assertIsNone(self.db.execute('SELECT photoJpeg FROM menu').fetchone()[0])
+        self.db.execute("UPDATE menu SET photoJpeg = ?, name = ? WHERE id = 'm'", ('fixture', 'Kare Baru'))
+        self.assertEqual(self.db.execute('SELECT photoJpeg, priceRupiah FROM menu').fetchone(),
+                         ('fixture', 15000))
+        self.assertEqual(self.db.execute('SELECT itemsJson FROM sales').fetchone()[0], '[]')
+
     def test_deduction_guard_and_rollback(self):
         sql = re.search(r'@Query\("(UPDATE menu SET stock[^"]+)"\)', SOURCE)[1]
         with self.db:
