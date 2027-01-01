@@ -1,6 +1,8 @@
 package id.warungbmega
 
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -133,7 +135,7 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
             message = "Mengirim ke Firebase…"
             try {
                 val user = requireNotNull(auth?.currentUser)
-                val token = requireNotNull(user.getIdToken(false).await().token)
+                val token = requireNotNull(user.getIdToken(attempt == 0).await().token)
                 withContext(Dispatchers.IO) { lock.withLock { sendCatalog(context, token, body) } }
                 message = "Katalog tersinkron ke Firebase."
                 return@LaunchedEffect
@@ -143,7 +145,7 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
                 syncing = false
                 return@LaunchedEffect
             } catch (_: AccessDenied) {
-                message = "Akses ditolak. Periksa UID pemilik dan aturan Firebase."
+                message = "Akses tulis ditolak. Cocokkan UID akun di atas dengan settings/ownerUid (String) di Realtime Database, lalu periksa Rules untuk catalog."
                 syncing = false
                 return@LaunchedEffect
             } catch (_: Exception) {
@@ -178,6 +180,17 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
                     }) { Text("Masuk") }
                 }
                 else -> {
+                    val user = auth?.currentUser
+                    user?.let { account ->
+                        Text(account.email.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                        Text("UID akun aktif", style = MaterialTheme.typography.labelMedium)
+                        Text(account.uid, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("UID Bu Mega", account.uid))
+                            android.widget.Toast.makeText(context, "UID disalin", android.widget.Toast.LENGTH_SHORT).show()
+                        }) { Text("Salin UID") }
+                    }
                     Text("Kirim menu aktif, harga, ketersediaan, dan foto selama sesi ini.")
                     Button(enabled = loaded, onClick = { syncing = true; retry++ }) {
                         Text(if (syncing) "Kirim ulang" else "Mulai sinkronisasi")
