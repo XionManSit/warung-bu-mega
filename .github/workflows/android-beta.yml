@@ -2,7 +2,7 @@ name: Android beta
 on:
   workflow_dispatch:
   push:
-    branches: [smart-food-f02]
+    branches: [smart-food-f02, smart-food-f03]
     paths: ['android/**', '.github/workflows/android-beta.yml']
 permissions:
   contents: read
