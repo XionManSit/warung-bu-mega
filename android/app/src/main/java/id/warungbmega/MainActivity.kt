@@ -2,6 +2,8 @@ package id.warungbmega
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +20,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,16 +31,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import kotlinx.coroutines.launch
 import java.util.UUID
 class MainActivity : ComponentActivity() {
  private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3, LocalDatabase.MIGRATION_3_4, LocalDatabase.MIGRATION_4_5).build() }
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent {
- MaterialTheme(colorScheme = WarungColors, typography = WarungTypography) { Warung(db) }
- }}
+ override fun onCreate(savedInstanceState: Bundle?) {
+  super.onCreate(savedInstanceState)
+  val transparent = android.graphics.Color.TRANSPARENT
+  enableEdgeToEdge(
+   statusBarStyle = SystemBarStyle.light(transparent, transparent),
+   navigationBarStyle = SystemBarStyle.light(transparent, android.graphics.Color.WHITE)
+  )
+  setContent { MaterialTheme(colorScheme = WarungColors, typography = WarungTypography) { Warung(db) } }
+ }
 }
 private val initial=listOf("Nasi Kare Sapi","Lontong Kare Sapi","Nasi Kare Kambing","Lontong Kare Kambing","Es Teh","Teh Anget","Es Jeruk Peras","Jeruk Anget")
 internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.Locale("id","ID")).format(n)
@@ -46,6 +56,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
  val sales by db.sales().observe().collectAsState(initial=emptyList())
  val scope=rememberCoroutineScope()
  val context = LocalContext.current
+ val focus = LocalFocusManager.current
  var tab by remember { mutableStateOf("Kasir") }
  var cart by remember { mutableStateOf<Map<String,Int>>(emptyMap()) }
  var method by remember { mutableStateOf("Tunai") }
@@ -54,6 +65,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
  var busy by remember { mutableStateOf(false) }
  var edit by remember { mutableStateOf<Menu?>(null) }
  var selectedReceipt by remember { mutableStateOf<Sale?>(null) }
+ var paymentOpen by remember { mutableStateOf(false) }
  val exportCatalog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
   if (uri != null) scope.launch {
    try {
@@ -78,13 +90,26 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
  Scaffold(
   containerColor = MaterialTheme.colorScheme.background,
   topBar = { WarungHeader() },
-  bottomBar = { WarungNav(tab, busy) { next ->
-   tab = next
-   search = ""
-   categoryFilter = null
-   msg = ""
-   scope.launch { scroll.scrollTo(0) }
-  } }
+  bottomBar = {
+   Column {
+    if (tab == "Kasir" && cart.isNotEmpty()) {
+     CartBar(cart.values.sum(), total, busy) {
+      focus.clearFocus()
+      msg = ""
+      paymentOpen = true
+     }
+    } else HorizontalDivider(color = WarmBorder)
+    WarungNav(tab, busy) { next ->
+     if (tab != next) {
+      tab = next
+      search = ""
+      categoryFilter = null
+      msg = ""
+      scope.launch { scroll.scrollTo(0) }
+     }
+    }
+   }
+  }
  ) { insets ->
  Column(Modifier.fillMaxSize().padding(insets).imePadding().verticalScroll(scroll).padding(16.dp),
   verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,12 +120,8 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
   "Riwayat" -> "Riwayat transaksi"
   else -> "Laporan"
  }
- if (tab == "Kasir") {
-  CashierBanner(lines.sumOf { it.qty }, rp(total))
- } else {
-  Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
- }
- if (msg.isNotEmpty()) Text(msg, color = Forest)
+ Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+ if (msg.isNotEmpty()) Text(msg, color = Maroon)
  if (tab == "Menu") {
   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
    Button(onClick = { edit = Menu(UUID.randomUUID().toString(), "", null, category = categoryFilter?.code) }) { Text("+ Tambah menu") }
@@ -131,50 +152,78 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
     MenuPhoto(menu.photoJpeg, Modifier.size(58.dp))
     Column(Modifier.weight(1f)) {
      Text(menu.name, fontWeight = FontWeight.Bold)
-     Text(menu.displayCategory.label, style = MaterialTheme.typography.bodySmall)
-     Text((menu.priceRupiah?.let { rp(it) } ?: "Atur harga") + if (menu.active) " • Aktif" else " • Nonaktif")
+     Text((menu.priceRupiah?.let { rp(it) } ?: "Atur harga") + " · " + menu.displayCategory.label,
+      style = MaterialTheme.typography.bodySmall, color = MutedInk)
     }
-    Text("Edit", color = Forest, fontWeight = FontWeight.Bold)
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+     StatusLabel(if (menu.active) "Aktif" else "Nonaktif", emphasized = menu.active)
+     Text("Edit", style = MaterialTheme.typography.labelMedium, color = Maroon)
+    }
    }
   }
  }
- } else if(tab=="Riwayat"){
-  if (sales.isEmpty()) Text("Belum ada transaksi.")
+ } else if (tab == "Riwayat") {
+  if (sales.isEmpty()) Text("Belum ada transaksi.", color = MutedInk)
+  val time = remember { java.text.SimpleDateFormat("dd MMM yyyy · HH.mm", java.util.Locale("id", "ID")) }
   sales.forEach { sale ->
-  Panel {
-  Text(rp(sale.total) + " • " + sale.method + " • " + java.util.Date(sale.createdAt))
-  OutlinedButton(onClick = { selectedReceipt = sale }) { Text("Lihat struk") }
+   Panel {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+     Column(Modifier.weight(1f)) {
+      Text(rp(sale.total), style = MaterialTheme.typography.titleLarge)
+      Text(time.format(java.util.Date(sale.createdAt)), style = MaterialTheme.typography.bodySmall, color = MutedInk)
+     }
+     StatusLabel(sale.method)
+    }
+    TextButton(onClick = { selectedReceipt = sale }) { Text("Lihat struk") }
+   }
   }
- }
  } else if (tab == "Dapur") {
   val pending = sales.filter { it.kitchenStatus == "WAITING" || it.kitchenStatus == "COOKING" }.asReversed()
-  if (pending.isEmpty()) Text("Antrean dapur kosong.")
+  if (pending.isEmpty()) Text("Antrean dapur kosong.", color = MutedInk)
   pending.forEach { sale ->
+   val cooking = sale.kitchenStatus == "COOKING"
+   val status = if (cooking) "COOKING" else "WAITING"
+   val next = if (cooking) "READY" else "COOKING"
    Panel {
-   val status = requireNotNull(sale.kitchenStatus)
-   val next = if (status == "WAITING") "COOKING" else "READY"
-   Text("Pesanan " + sale.id.take(8) + if (status == "WAITING") " • Menunggu" else " • Dimasak")
-   Text(receiptItems(sale))
-   OutlinedButton(onClick = {
-    scope.launch {
-     try { db.sales().advanceKitchen(sale.id, status, next) }
-     catch (_: Exception) { msg = "Status dapur gagal disimpan." }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+     Text("Pesanan #${sale.id.take(8).uppercase(java.util.Locale.ROOT)}",
+      Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+     StatusLabel(if (cooking) "Dimasak" else "Menunggu", emphasized = cooking)
     }
-   }) { Text(if (status == "WAITING") "Mulai masak" else "Tandai siap") }
+    Text(receiptItems(sale))
+    Button(onClick = {
+     scope.launch {
+      try { db.sales().advanceKitchen(sale.id, status, next) }
+      catch (failure: CancellationException) { throw failure }
+      catch (_: Exception) { msg = "Status dapur gagal disimpan." }
+     }
+    }) { Text(if (cooking) "Tandai siap" else "Mulai masak") }
    }
   }
  } else if (tab == "Laporan") {
   val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
   val today = sales.filter { day.format(java.util.Date(it.createdAt)) == day.format(java.util.Date()) }
-  Panel {
-  Text("Penjualan hari ini", style = MaterialTheme.typography.titleLarge)
-  Text("${today.size} transaksi")
-  today.groupBy { it.method }.forEach { (method, rows) ->
-   val amount = rows.fold(java.math.BigInteger.ZERO) { total, sale ->
-    total.add(java.math.BigInteger.valueOf(sale.total))
-   }
-   Text("$method • Rp" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(amount))
+  val amountFormat = java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID"))
+  fun sum(rows: List<Sale>) = rows.fold(java.math.BigInteger.ZERO) { total, sale ->
+   total.add(java.math.BigInteger.valueOf(sale.total))
   }
+  Panel {
+   Text("Omzet hari ini", style = MaterialTheme.typography.titleMedium, color = MutedInk)
+   Text("Rp" + amountFormat.format(sum(today)), style = MaterialTheme.typography.headlineSmall, color = Maroon)
+   Text("${today.size} transaksi", style = MaterialTheme.typography.bodySmall, color = MutedInk)
+  }
+  if (today.isNotEmpty()) {
+   Panel {
+    Text("Metode pembayaran", style = MaterialTheme.typography.titleMedium)
+    today.groupBy { it.method }.forEach { (method, rows) ->
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(method, Modifier.weight(1f))
+      Text("Rp" + amountFormat.format(sum(rows)), fontWeight = FontWeight.SemiBold)
+     }
+    }
+   }
   }
  } else {
  val available = matches.filter { it.active && (it.priceRupiah ?: 0) > 0 }
@@ -203,32 +252,47 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
    Button(onClick = { tab = "Menu"; search = ""; categoryFilter = null }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
   }
  } else if (available.isEmpty() && seeded) Text("Tidak ada menu aktif yang cocok.")
- if (lines.isNotEmpty()) {
- Panel {
- Text("Ringkasan pesanan", style = MaterialTheme.typography.titleLarge)
- lines.forEach{l->Row{Text(l.name+" × "+l.qty,Modifier.weight(1f));TextButton(enabled=!busy,onClick={cart=if(l.qty==1)cart-l.id else cart+(l.id to l.qty-1)}){Text("−")}}}
- Text("Total "+rp(total),style=MaterialTheme.typography.headlineSmall)
- Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)){listOf("Tunai","QRIS","Transfer").forEach{m->FilterChip(selected=method==m,onClick={method=m},label={Text(m)},enabled=!busy)}}
- if (method == "Tunai") {
-  OutlinedTextField(
-   cash, { cash = it.filter { digit -> digit in '0'..'9' }.take(15) },
-   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-   visualTransformation = RupiahInput, label = { Text("Uang diterima") },
-   prefix = { Text("Rp ") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth()
+ }
+ }
+ }
+ if (paymentOpen) {
+  PaymentDialog(
+   lines = lines, total = total, method = method, cash = cash, busy = busy,
+   hasUnavailableItems = lines.size != cart.size, message = msg,
+   onMethod = { method = it }, onCash = { cash = it },
+   onRemove = { line ->
+    cart = if (line.qty == 1) cart - line.id else cart + (line.id to (line.qty - 1))
+    if (cart.isEmpty()) paymentOpen = false
+   },
+   onRemoveUnavailable = {
+    cart = cart.filterKeys { id -> lines.any { it.id == id } }
+    if (cart.isEmpty()) paymentOpen = false
+   },
+   onClear = { cart = emptyMap(); cash = ""; paymentOpen = false },
+   onDismiss = { paymentOpen = false; msg = "" },
+   onConfirm = {
+    if (!busy) {
+     busy = true
+     msg = ""
+     val order = cart.toMap()
+     val prices = lines.associate { it.id to it.price }
+     val paymentMethod = method
+     val received = cash.toLongOrNull() ?: 0
+     scope.launch {
+      try {
+       val sale = db.checkout(UUID.randomUUID().toString(), order, prices, paymentMethod, received)
+       cart = emptyMap()
+       cash = ""
+       paymentOpen = false
+       msg = "Transaksi tersimpan · " + rp(sale.total)
+       selectedReceipt = sale
+      } catch (failure: CancellationException) { throw failure }
+      catch (failure: Exception) { msg = "Gagal menyimpan: " + (failure.message ?: "Kesalahan database") }
+      finally { busy = false }
+     }
+    }
+   }
   )
-  Text("Kembalian " + rp(((cash.toLongOrNull() ?: 0) - total).coerceAtLeast(0)))
- }
- else Text("Pastikan pembayaran sudah diterima sebelum menyimpan.")
- Button(modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy&&lines.isNotEmpty()&&lines.size==cart.size&&(method!="Tunai"||(cash.toLongOrNull()?:0)>=total),onClick={
- busy=true
- val snapshot=cart.toMap();val prices=lines.associate{it.id to it.price};val paymentMethod=method;val paid=cash.toLongOrNull()?:0
- scope.launch{try{val sale=db.checkout(UUID.randomUUID().toString(),snapshot,prices,paymentMethod,paid);cart=emptyMap();cash="";msg="Transaksi tersimpan: "+rp(sale.total);selectedReceipt=sale}catch(e:Exception){msg="Gagal menyimpan: "+(e.message?:"Kesalahan database")}finally{busy=false}}
- }){Text("Konfirmasi pembayaran")}
- TextButton(enabled=!busy,onClick={cart=emptyMap();cash=""}){Text("Kosongkan pesanan")}
- }
- }
- }
- }
  }
  selectedReceipt?.let { sale -> ReceiptDialog(sale) { selectedReceipt = null } }
  edit?.let { original ->
@@ -245,18 +309,24 @@ private fun CashierMenuCard(menu: Menu, count: Int, canAdd: Boolean, modifier: M
  OutlinedCard(
   modifier = modifier,
   shape = RoundedCornerShape(18.dp),
-  border = BorderStroke(1.dp, Color(0xFFE1D9C6)),
+  border = BorderStroke(1.dp, WarmBorder),
   colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
  ) {
   Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-   MenuPhoto(menu.photoJpeg, Modifier.fillMaxWidth().height(74.dp))
+   MenuPhoto(menu.photoJpeg, Modifier.fillMaxWidth().height(104.dp))
    Text(menu.name, style = MaterialTheme.typography.titleMedium, minLines = 2, maxLines = 2,
     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-   Text(rp(requireNotNull(menu.priceRupiah)), color = Forest, fontWeight = FontWeight.Bold)
-   menu.stock?.let { Text(if (it == 0) "Habis" else "Stok $it", style = MaterialTheme.typography.bodySmall) }
-   Button(onClick = onAdd, enabled = canAdd, modifier = Modifier.fillMaxWidth(),
-    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp)) {
-    Text(if (count == 0) "+ Tambah" else "+ Tambah · $count")
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.weight(1f)) {
+     Text(rp(requireNotNull(menu.priceRupiah)), color = Ink, fontWeight = FontWeight.Bold)
+     menu.stock?.let { Text(if (it == 0) "Habis" else "Stok $it",
+      style = MaterialTheme.typography.bodySmall, color = MutedInk) }
+     if (count > 0) Text("$count di keranjang", style = MaterialTheme.typography.bodySmall, color = Maroon)
+    }
+    FilledIconButton(onClick = onAdd, enabled = canAdd, shape = CircleShape) {
+     Icon(androidx.compose.material.icons.Icons.Default.Add, contentDescription = "Tambah ${menu.name}")
+    }
    }
   }
  }
@@ -270,7 +340,7 @@ private fun MenuPhoto(encoded: String?, modifier: Modifier) {
  }
  bitmap?.let {
   Image(it.asImageBitmap(), contentDescription = null, modifier = modifier.clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
- } ?: Box(modifier.background(Color(0xFFF9EACB), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Bowl(Modifier.size(36.dp)) }
+ } ?: Box(modifier.background(WarmTile, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Bowl(Modifier.size(36.dp)) }
 }
 
 @Composable
@@ -279,10 +349,13 @@ private fun CategoryFilters(selected: MenuCategory?, onSelect: (MenuCategory?) -
   Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
   horizontalArrangement = Arrangement.spacedBy(6.dp)
  ) {
-  FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Semua") })
+  val colors = FilterChipDefaults.filterChipColors(
+   selectedContainerColor = Maroon, selectedLabelColor = androidx.compose.ui.graphics.Color.White
+  )
+  FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Semua") }, colors = colors)
   MenuCategory.entries.forEach { category ->
    FilterChip(selected = selected == category, onClick = { onSelect(category) },
-    label = { Text(category.label) })
+    label = { Text(category.label) }, colors = colors)
   }
  }
 }

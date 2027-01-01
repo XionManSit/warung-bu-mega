@@ -5,9 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,20 +24,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Forest = Color(0xFF103F32)
-val Gold = Color(0xFFF1CE82)
-val Cream = Color(0xFFF6F4EE)
+internal val Maroon = Color(0xFF703744)
+internal val Gold = Color(0xFFC49A5B)
+internal val WarmBackground = Color(0xFFF8F4EE)
+internal val Ivory = Color(0xFFFFFDFA)
+internal val Ink = Color(0xFF2B211C)
+internal val MutedInk = Color(0xFF66534A)
+internal val WarmBorder = Color(0xFFE8DCD1)
+internal val WarmTile = Color(0xFFF2E7DC)
+
 val WarungColors = lightColorScheme(
-    primary = Forest, onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0EFE7), onPrimaryContainer = Color(0xFF0C3328),
-    secondary = Color(0xFF684A16), secondaryContainer = Color(0xFFF6E3B5),
-    onSecondaryContainer = Color(0xFF422E0D), background = Cream,
-    onBackground = Color(0xFF18241F),
-    surface = Color.White, surfaceContainer = Color(0xFFEEEBE2),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainerHigh = Color(0xFFF7F5EF), surfaceContainerHighest = Color(0xFFECE8DD),
-    onSurface = Color(0xFF18241F), onSurfaceVariant = Color(0xFF46554D),
-    outline = Color(0xFF657269), outlineVariant = Color(0xFFD7DBD2)
+    primary = Maroon, onPrimary = Color.White,
+    primaryContainer = Color(0xFFF3E0E3), onPrimaryContainer = Maroon,
+    secondary = MutedInk, secondaryContainer = Color(0xFFF0E1CF), onSecondaryContainer = Ink,
+    tertiary = Color(0xFF74511D), tertiaryContainer = Color(0xFFF5E8D4), onTertiaryContainer = Color(0xFF553B19),
+    background = WarmBackground, onBackground = Ink,
+    surface = Ivory, onSurface = Ink, onSurfaceVariant = MutedInk,
+    surfaceContainerLowest = Ivory, surfaceContainerLow = Ivory,
+    surfaceContainer = Color(0xFFF5EDE5), surfaceContainerHigh = WarmTile,
+    surfaceContainerHighest = WarmBorder,
+    outline = Color(0xFF856E62), outlineVariant = WarmBorder
 )
 
 private val baseTypography = Typography()
@@ -53,7 +58,7 @@ val WarungTypography = Typography(
 )
 
 @Composable
-fun Bowl(modifier: Modifier, tint: Color = Forest) {
+fun Bowl(modifier: Modifier, tint: Color = Maroon) {
     Canvas(modifier) {
         val d = size.minDimension
         val x = (size.width - d) / 2
@@ -70,54 +75,52 @@ fun Bowl(modifier: Modifier, tint: Color = Forest) {
 
 @Composable
 fun WarungHeader() {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF0C3228)).statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(Ivory).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Image(painterResource(R.drawable.warung_mark), null, Modifier.size(42.dp))
-            Text("Warung Bu Mega", color = Color.White, fontFamily = FontFamily.Serif,
+            Text("Warung Bu Mega", color = Ink, fontFamily = FontFamily.Serif,
                 fontSize = 23.sp, fontWeight = FontWeight.Bold)
         }
-        HorizontalDivider(color = Gold.copy(alpha = 0.45f))
+        HorizontalDivider(color = WarmBorder)
     }
 }
 
 @Composable
-fun CashierBanner(itemCount: Int, total: String) {
-    Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, Color(0xFFAD884C))) {
-        Row(
-            Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF0B3026), Color(0xFF205645))))
-                .padding(start = 19.dp, end = 9.dp, top = 15.dp, bottom = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Pesanan baru", color = Color.White, fontFamily = FontFamily.Serif,
-                    fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(if (itemCount == 0) "Kare sapi & kambing" else "$itemCount porsi · $total",
-                    color = Gold, style = MaterialTheme.typography.bodyMedium)
+internal fun CartBar(quantity: Int, total: Long, busy: Boolean, onPay: () -> Unit) {
+    Surface(color = Ivory, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            HorizontalDivider(color = WarmBorder)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("$quantity item", style = MaterialTheme.typography.labelMedium, color = MutedInk)
+                    Text(rp(total), style = MaterialTheme.typography.titleLarge, color = Ink)
+                }
+                Button(onClick = onPay, enabled = !busy) { Text("Bayar") }
             }
-            Image(painterResource(R.drawable.warung_mark), null, Modifier.size(74.dp))
         }
     }
 }
 
 @Composable
 fun WarungNav(tab: String, busy: Boolean, onSelect: (String) -> Unit) {
-    val destinations = listOf("Kasir" to Icons.Default.ShoppingCart, "Menu" to Icons.Default.List,
+    val destinations = listOf("Kasir" to Icons.Default.ShoppingCart, "Menu" to Icons.AutoMirrored.Filled.List,
         "Dapur" to Icons.Default.Notifications, "Riwayat" to Icons.Default.DateRange,
         "Laporan" to Icons.Default.Info)
-    NavigationBar(containerColor = Color(0xFF0C3228), contentColor = Color.White) {
+    NavigationBar(containerColor = Ivory, contentColor = Ink) {
         destinations.forEach { (name, image) ->
             NavigationBarItem(selected = tab == name, enabled = !busy,
                 onClick = { onSelect(name) }, icon = { Icon(image, contentDescription = null) },
                 label = { Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = Gold, selectedIconColor = Color(0xFF173B2F),
-                    selectedTextColor = Gold, unselectedIconColor = Color(0xFFC6D8CF),
-                    unselectedTextColor = Color(0xFFE2EEE7)
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = Maroon,
+                    selectedTextColor = Maroon, unselectedIconColor = MutedInk,
+                    unselectedTextColor = MutedInk
                 ))
         }
     }
@@ -125,7 +128,20 @@ fun WarungNav(tab: String, busy: Boolean, onSelect: (String) -> Unit) {
 
 @Composable
 fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Ivory, modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, WarmBorder)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+internal fun StatusLabel(label: String, emphasized: Boolean = false) {
+    Surface(
+        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer else WarmTile,
+        contentColor = if (emphasized) Maroon else MutedInk,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }

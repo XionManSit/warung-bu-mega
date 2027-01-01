@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -88,21 +89,25 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     val width = 640
     val margin = 42
     val full = width - 2 * margin
-    val ink = 0xFF1D2B24.toInt()
-    val green = 0xFF103C30.toInt()
-    val muted = 0xFF49564F.toInt()
-    val cream = 0xFFFFFEFA.toInt()
-    val border = 0xFFDFDACE.toInt()
+    val ink = Ink.toArgb()
+    val brand = Maroon.toArgb()
+    val muted = MutedInk.toArgb()
+    val cream = Ivory.toArgb()
+    val border = WarmBorder.toArgb()
     val draw = mutableListOf<(Canvas) -> Unit>()
     val brush = Paint(Paint.ANTI_ALIAS_FLAG)
     var y = 32
 
     fun text(value: String, size: Float, color: Int, bold: Boolean, space: Int,
-             alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): StaticLayout {
+             alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, serif: Boolean = false): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
-            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = when {
+                serif -> Typeface.create(Typeface.SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+                bold -> Typeface.DEFAULT_BOLD
+                else -> Typeface.DEFAULT
+            }
         }
         return StaticLayout.Builder.obtain(value, 0, value.length, paint, space)
             .setAlignment(alignment).setIncludePad(false).build()
@@ -117,29 +122,21 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
         }
     }
 
-    fun center(value: String, size: Float, color: Int, bold: Boolean = false) {
-        val layout = text(value, size, color, bold, full, Layout.Alignment.ALIGN_CENTER)
+    fun center(value: String, size: Float, color: Int, bold: Boolean = false, serif: Boolean = false) {
+        val layout = text(value, size, color, bold, full, Layout.Alignment.ALIGN_CENTER, serif = serif)
         queue(layout, margin, y)
         y += layout.height + 9
     }
 
     fun row(label: String, value: String, total: Boolean = false) {
         val leftWidth = full / 2 - 8
-        val left = text(label, if (total) 25f else 21f, if (total) cream else muted, total, leftWidth)
-        val right = text(value, if (total) 30f else 22f, if (total) cream else ink, true,
+        val left = text(label, if (total) 25f else 21f, if (total) ink else muted, total, leftWidth)
+        val right = text(value, if (total) 34f else 22f, if (total) brand else ink, true,
             full - leftWidth - 16, Layout.Alignment.ALIGN_OPPOSITE)
         val height = maxOf(left.height, right.height)
-        if (total) {
-            val top = y
-            draw += { canvas ->
-                brush.color = green
-                canvas.drawRoundRect((margin - 10).toFloat(), (top - 12).toFloat(),
-                    (width - margin + 10).toFloat(), (top + height + 12).toFloat(), 12f, 12f, brush)
-            }
-        }
         queue(left, margin, y + (height - left.height) / 2)
         queue(right, margin + leftWidth + 16, y + (height - right.height) / 2)
-        y += height + if (total) 31 else 13
+        y += height + if (total) 24 else 12
     }
 
     fun rule() {
@@ -154,20 +151,20 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     }
 
     val mark = requireNotNull(ContextCompat.getDrawable(context, R.drawable.warung_mark)).mutate()
-    val logoSize = 94
+    val logoSize = 68
     val logoStart = (width - logoSize) / 2
     val logoTop = y
     mark.setBounds(logoStart, logoTop, logoStart + logoSize, logoTop + logoSize)
     draw += { canvas ->
-        brush.color = green
+        brush.color = brand
         canvas.drawRoundRect(logoStart.toFloat(), logoTop.toFloat(), (logoStart + logoSize).toFloat(),
             (logoTop + logoSize).toFloat(), 18f, 18f, brush)
         mark.draw(canvas)
     }
     y += logoSize + 14
-    center("Warung Bu Mega", 35f, green, bold = true)
-    center("Jl. Kebalen Wetan No. 79A, Surabaya", 20f, muted)
-    rule()
+    center("Warung Bu Mega", 35f, ink, bold = true, serif = true)
+    center("Jl. Kebalen Wetan No. 79A, Surabaya", 19f, muted)
+    y += 12
     row("Struk #${sale.id.take(8).uppercase(Locale.ROOT)}",
         SimpleDateFormat("dd/MM/yy HH.mm", Locale("id", "ID")).format(Date(sale.createdAt)))
     rule()
@@ -175,23 +172,27 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     val items = JSONArray(sale.itemsJson)
     for (index in 0 until items.length()) {
         val item = items.getJSONObject(index)
-        val name = text(item.getString("name"), 23f, ink, true, full)
-        queue(name, margin, y)
-        y += name.height + 5
         val quantity = item.getInt("qty")
         val price = item.getLong("price")
-        row("$quantity × ${rp(price)}", rp(Math.multiplyExact(price, quantity.toLong())))
-        y += 5
+        val leftWidth = full * 3 / 5
+        val name = text(item.getString("name"), 23f, ink, true, leftWidth)
+        val subtotal = text(rp(Math.multiplyExact(price, quantity.toLong())), 23f, ink, true,
+            full - leftWidth - 12, Layout.Alignment.ALIGN_OPPOSITE)
+        queue(name, margin, y)
+        queue(subtotal, margin + leftWidth + 12, y)
+        y += maxOf(name.height, subtotal.height) + 4
+        val detail = text("$quantity × ${rp(price)}", 19f, muted, false, full)
+        queue(detail, margin, y)
+        y += detail.height + 16
         require(y < 14_000)
     }
 
     rule()
-    y += 12
-    row("TOTAL", rp(sale.total), total = true)
+    row("Total", rp(sale.total), total = true)
     row(sale.method, rp(sale.received))
     if (sale.method == "Tunai") row("Kembalian", rp(sale.changeDue))
     y += 12
-    center("Terima kasih!", 22f, green, bold = true)
+    center("Terima kasih sudah mampir!", 21f, brand, bold = true)
 
     val bitmap = Bitmap.createBitmap(width, y + 26, Bitmap.Config.ARGB_8888)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
