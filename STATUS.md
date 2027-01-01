@@ -12,3 +12,6 @@
 - PWA: foto JPEG dari ekspor, termasuk saat offline setelah katalog tersimpan. Impor lokal memeriksa skema dan mempertahankan katalog lama bila berkas ditolak.
 - PASS: tes foto/validasi katalog, impor ekspor, fixture SQLite untuk kolom foto, dan Chromium mobile dengan decode foto, reload offline serta reconnect. Android workflow [53083595779](https://github.com/XionManSit/warung-bu-mega/actions/runs/53083595779) lulus build APK debug dan tes unit.
 - NOT RUN: galeri, pemasangan dan upgrade pada HP fisik. Sinkronisasi otomatis dan deploy belum tersedia. Alur ekspor terdokumentasi di docs/EDITOR-MENU.md.
+
+## Katalog lokal dan kandidat sinkronisasi
+Android 721d90b berhasil menjalankan unit test dan build debug pada Actions 53084317953. Foto dan batas stok tampil di kasir. Endpoint katalog lokal lulus uji akses, konflik versi, pengulangan dan restart. Uji Chromium sintetis lulus untuk harga berubah saat offline serta pemulihan keranjang yang terdampak. ZIP lokal lulus ekstraksi dan pemeriksaan peluncur Linux untuk delapan item awal. Windows dan HP fisik belum diuji. Server HTTPS belum dipasang sesuai pilihan pemilik. Pakai ekspor lokal selama belum ada server. Lihat local/README.txt.
