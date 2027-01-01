@@ -1,0 +1,75 @@
+name: Warung Bu Mega owner APK
+
+on:
+  push:
+    branches: [smart-food-f03]
+    paths: ['android/**', '.github/workflows/android-owner-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warung-owner-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-sign:
+    if: github.ref == 'refs/heads/smart-food-f03' && vars.WARUNG_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: warung-official-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: gradle -p android :app:testDebugUnitTest :app:assembleRelease --no-daemon
+      - name: Sign and verify owner certificate
+        env:
+          WARUNG_KEYSTORE_B64: ${{ secrets.WARUNG_KEYSTORE_B64 }}
+          WARUNG_KEYSTORE_PASSWORD: ${{ secrets.WARUNG_KEYSTORE_PASSWORD }}
+          WARUNG_CERT_SHA256: ${{ vars.WARUNG_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$WARUNG_KEYSTORE_B64"
+          test -n "$WARUNG_KEYSTORE_PASSWORD"
+          [[ "$WARUNG_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$key_dir"' EXIT
+          printf '%s' "$WARUNG_KEYSTORE_B64" | base64 --decode > "$key_dir/warung.p12"
+          unset WARUNG_KEYSTORE_B64
+          keytool -exportcert -storetype PKCS12 -keystore "$key_dir/warung.p12" \
+            -alias warung-bu-mega -storepass:env WARUNG_KEYSTORE_PASSWORD -file "$key_dir/warung.cer"
+          printf '%s  %s\n' "$WARUNG_CERT_SHA256" "$key_dir/warung.cer" | sha256sum -c
+          tools_dir="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p owner-apk
+          "$tools_dir/apksigner" sign --ks "$key_dir/warung.p12" --ks-type PKCS12 \
+            --ks-key-alias warung-bu-mega --ks-pass env:WARUNG_KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out owner-apk/Warung-Bu-Mega.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          unset WARUNG_KEYSTORE_PASSWORD
+          "$tools_dir/apksigner" verify --verbose --print-certs owner-apk/Warung-Bu-Mega.apk > owner-apk/signature.txt
+          grep -Fqx "Signer #1 certificate SHA-256 digest: $WARUNG_CERT_SHA256" owner-apk/signature.txt
+          cd owner-apk
+          sha256sum Warung-Bu-Mega.apk > SHA256SUMS
+      - name: Save files in an unpublished draft for the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          label="warung-owner-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          url="$(gh release create "$label" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Warung Bu Mega · $label" --notes "APK bertanda tangan untuk pemilik. Commit $GITHUB_SHA." \
+            owner-apk/Warung-Bu-Mega.apk owner-apk/SHA256SUMS owner-apk/signature.txt)"
+          printf 'APK pemilik tersedia pada [draf privat](%s).\n' "$url" >> "$GITHUB_STEP_SUMMARY"

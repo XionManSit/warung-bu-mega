@@ -108,7 +108,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   }
  }
  val showSync = tab == "Menu" && connections
- FirebaseMenu(context, menus, seeded && snapshot != null, showSync, showSummary = tab == "Menu")
+ FirebaseMenu(context, db, menus, seeded && snapshot != null, showSync, showSummary = tab == "Menu")
  CatalogSync(context, menus, seeded && snapshot != null, showSync)
  if (showSync) OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
  if ((tab == "Menu" || tab == "Kasir") && menus.isNotEmpty()) {

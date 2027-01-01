@@ -83,8 +83,67 @@ private fun sendCatalog(context: Context, token: String, body: ByteArray, digest
     }
 }
 
+private data class PublishedCatalog(val revision: String, val items: List<Menu>)
+
+private fun fetchPublishedCatalog(): PublishedCatalog {
+    val connection = URL("$DATABASE/catalog.json").openConnection() as HttpsURLConnection
+    try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10000
+        connection.readTimeout = 20000
+        connection.useCaches = false
+        connection.setRequestProperty("X-Firebase-ETag", "true")
+        check(connection.responseCode == 200)
+        val revision = requireNotNull(connection.getHeaderField("ETag"))
+        val raw = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+            val data = StringBuilder()
+            val buffer = CharArray(8192)
+            while (true) {
+                val read = reader.read(buffer)
+                if (read == -1) break
+                require(data.length + read <= 8_000_000)
+                data.append(buffer, 0, read)
+            }
+            data.toString()
+        }
+        if (raw == "null") return PublishedCatalog(revision, emptyList())
+
+        val catalog = JSONObject(raw)
+        val count = catalog.getInt("count")
+        require(count in 0..100)
+        val entries = catalog.optJSONArray("items")
+        require((entries?.length() ?: 0) == count)
+        val ids = mutableSetOf<String>()
+        val items = List(count) { index ->
+            val item = requireNotNull(entries).getJSONObject(index)
+            val id = item.getString("id")
+            val name = item.getString("name")
+            val price = item.getLong("price")
+            require(id.matches(Regex("[a-z0-9-]{1,60}")) && ids.add(id))
+            require(name.isNotBlank() && name.length <= 100 && price in 1L..1_000_000_000L)
+            val photo = if (item.has("photo")) {
+                val value = item.getString("photo")
+                val prefix = "data:image/jpeg;base64,"
+                require(value.startsWith(prefix) && value.length <= 240_023)
+                val encoded = value.removePrefix(prefix)
+                val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                require(options.outMimeType == "image/jpeg" && options.outWidth in 1..640 &&
+                    options.outHeight in 1..640)
+                encoded
+            } else null
+            Menu(id = id, name = name, priceRupiah = price, active = true,
+                stock = if (item.getBoolean("active")) null else 0, photoJpeg = photo)
+        }
+        return PublishedCatalog(revision, items)
+    } finally {
+        connection.disconnect()
+    }
+}
+
 @Composable
-fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: Boolean, showSummary: Boolean) {
+fun FirebaseMenu(context: Context, db: LocalDatabase, menus: List<Menu>, loaded: Boolean, visible: Boolean, showSummary: Boolean) {
     val prefs = remember { context.getSharedPreferences("firebase-menu", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val lock = remember { Mutex() }
@@ -105,6 +164,8 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var retry by remember { mutableStateOf(0) }
+    var preview by remember { mutableStateOf<PublishedCatalog?>(null) }
+    var recovering by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             try {
@@ -188,6 +249,43 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
         }
         return
     }
+    preview?.let { server ->
+        AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("Pulihkan katalog Firebase") },
+            text = { Text(
+                "${server.items.size} menu ditemukan. Aplikasi akan menambah menu yang belum ada dan " +
+                    "mengisi menu bawaan yang masih kosong. Perubahan di HP dan katalog Firebase tetap tersimpan."
+            ) },
+            confirmButton = {
+                TextButton(onClick = {
+                    preview = null
+                    recovering = true
+                    scope.launch {
+                        try {
+                            val result = lock.withLock {
+                                val recovery = db.restorePublishedCatalog(server.items)
+                                val state = prefs.edit().remove("catalogDigest")
+                                if (recovery.conflicts == 0) state.putString("etag", server.revision)
+                                else state.remove("etag")
+                                state.apply()
+                                recovery
+                            }
+                            message = if (result.conflicts == 0) {
+                                "${result.recovered} menu dipulihkan. Periksa menu, lalu aktifkan sinkron otomatis."
+                            } else {
+                                "${result.recovered} menu dipulihkan. ${result.conflicts} menu berbeda tetap " +
+                                    "tersimpan di HP. Cocokkan isinya dengan Firebase sebelum mencoba lagi."
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { message = "Katalog belum dapat dipulihkan ke HP." }
+                        finally { recovering = false }
+                    }
+                }) { Text("Pulihkan ke HP") }
+            },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text("Batal") } }
+        )
+    }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Katalog Firebase", style = MaterialTheme.typography.titleMedium)
@@ -220,7 +318,7 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
                             Text("Perubahan menu dikirim saat aplikasi berjalan.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Switch(checked = syncing, onCheckedChange = { enabled ->
+                        Switch(checked = syncing, enabled = !recovering, onCheckedChange = { enabled ->
                             setAutoSync(enabled)
                             message = if (enabled) "" else "Sinkron otomatis dijeda."
                         })
@@ -228,7 +326,21 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
                     if (syncing && message.startsWith("Belum terkirim")) {
                         TextButton(enabled = loaded, onClick = { retry++ }) { Text("Coba lagi") }
                     }
-                    TextButton(onClick = { showAccount = !showAccount }) {
+                    if (!syncing) {
+                        OutlinedButton(enabled = loaded && !recovering, onClick = {
+                            recovering = true
+                            scope.launch {
+                                try {
+                                    val remote = withContext(Dispatchers.IO) { fetchPublishedCatalog() }
+                                    if (remote.items.isEmpty()) message = "Katalog Firebase kosong."
+                                    else preview = remote
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { message = "Katalog Firebase belum dapat dibaca." }
+                                finally { recovering = false }
+                            }
+                        }) { Text(if (recovering) "Memuat katalog…" else "Ambil katalog Firebase") }
+                    }
+                    TextButton(enabled = !recovering, onClick = { showAccount = !showAccount }) {
                         Text(if (showAccount) "Tutup akun" else "Kelola akun")
                     }
                     if (showAccount) {
