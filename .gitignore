@@ -5,6 +5,7 @@ local.properties
 .env.*
 *.jks
 *.keystore
+*.p12
 node_modules/
 
 backend/.catalog/

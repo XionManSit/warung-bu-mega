@@ -1,6 +1,8 @@
 package id.warungbmega
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,14 +70,36 @@ fun Bowl(modifier: Modifier, tint: Color = Forest) {
 
 @Composable
 fun WarungHeader() {
-    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF092C23), Forest)))
-        .statusBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Bowl(Modifier.size(44.dp).background(Gold, CircleShape).padding(6.dp))
-        Column {
-            Text("Warung Bu Mega", fontFamily = FontFamily.Serif, fontSize = 24.sp,
-                fontWeight = FontWeight.Bold, color = Color.White)
-            Text("KASIR  •  KARE SAPI & KAMBING", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
+    Column(Modifier.fillMaxWidth().background(Color(0xFF0C3228)).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Image(painterResource(R.drawable.warung_mark), null, Modifier.size(42.dp))
+            Text("Warung Bu Mega", color = Color.White, fontFamily = FontFamily.Serif,
+                fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        }
+        HorizontalDivider(color = Gold.copy(alpha = 0.45f))
+    }
+}
+
+@Composable
+fun CashierBanner(itemCount: Int, total: String) {
+    Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, Color(0xFFAD884C))) {
+        Row(
+            Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF0B3026), Color(0xFF205645))))
+                .padding(start = 19.dp, end = 9.dp, top = 15.dp, bottom = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Pesanan baru", color = Color.White, fontFamily = FontFamily.Serif,
+                    fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(if (itemCount == 0) "Kare sapi & kambing" else "$itemCount porsi · $total",
+                    color = Gold, style = MaterialTheme.typography.bodyMedium)
+            }
+            Image(painterResource(R.drawable.warung_mark), null, Modifier.size(74.dp))
         }
     }
 }
@@ -84,11 +109,16 @@ fun WarungNav(tab: String, busy: Boolean, onSelect: (String) -> Unit) {
     val destinations = listOf("Kasir" to Icons.Default.ShoppingCart, "Menu" to Icons.Default.List,
         "Dapur" to Icons.Default.Notifications, "Riwayat" to Icons.Default.DateRange,
         "Laporan" to Icons.Default.Info)
-    NavigationBar(containerColor = Color.White) {
+    NavigationBar(containerColor = Color(0xFF0C3228), contentColor = Color.White) {
         destinations.forEach { (name, image) ->
             NavigationBarItem(selected = tab == name, enabled = !busy,
                 onClick = { onSelect(name) }, icon = { Icon(image, contentDescription = null) },
-                label = { Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) })
+                label = { Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = Gold, selectedIconColor = Color(0xFF173B2F),
+                    selectedTextColor = Gold, unselectedIconColor = Color(0xFFC6D8CF),
+                    unselectedTextColor = Color(0xFFE2EEE7)
+                ))
         }
     }
 }

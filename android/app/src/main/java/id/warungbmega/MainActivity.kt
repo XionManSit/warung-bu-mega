@@ -1,6 +1,7 @@
 package id.warungbmega
 import android.os.Bundle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -94,7 +95,11 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   "Riwayat" -> "Riwayat transaksi"
   else -> "Laporan"
  }
- Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+ if (tab == "Kasir") {
+  CashierBanner(lines.sumOf { it.qty }, rp(total))
+ } else {
+  Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+ }
  if (msg.isNotEmpty()) Text(msg, color = Forest)
  if (tab == "Menu") {
   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -120,7 +125,8 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  if (tab == "Menu") {
  if (matches.isEmpty()) Text("Tidak ada menu yang cocok.")
  matches.forEach { menu ->
-  ElevatedCard(onClick = { edit = menu }, modifier = Modifier.fillMaxWidth()) {
+  OutlinedCard(onClick = { edit = menu }, modifier = Modifier.fillMaxWidth(),
+   colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     MenuPhoto(menu.photoJpeg, Modifier.size(58.dp))
     Column(Modifier.weight(1f)) {
@@ -177,20 +183,21 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   }
   }
  } else {
- matches.filter { it.active && (it.priceRupiah ?: 0) > 0 }.forEach { m ->
-  val limit = minOf(999, m.stock ?: 999)
-  val count = cart[m.id] ?: 0
-  ElevatedCard(onClick = { cart = cart + (m.id to (count + 1)) },
-   enabled = !busy && count < limit, modifier = Modifier.fillMaxWidth()) {
-   Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    MenuPhoto(m.photoJpeg, Modifier.size(72.dp))
-    Column(Modifier.weight(1f)) {
-     Text(m.name, style = MaterialTheme.typography.titleMedium)
-     Text(rp(requireNotNull(m.priceRupiah)))
-     m.stock?.let { Text(if (it == 0) "Habis" else "Stok $it") }
+ val available = matches.filter { it.active && (it.priceRupiah ?: 0) > 0 }
+ BoxWithConstraints(Modifier.fillMaxWidth()) {
+  val columns = (maxWidth.value / 150f).toInt().coerceIn(1, 4)
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+   available.chunked(columns).forEach { row ->
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+     row.forEach { item ->
+      val count = cart[item.id] ?: 0
+      val limit = minOf(999, item.stock ?: 999)
+      CashierMenuCard(item, count, !busy && count < limit, Modifier.weight(1f)) {
+       cart = cart + (item.id to (count + 1))
+      }
+     }
+     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
     }
-    Text(if (count == 0) "+ Tambah" else "× $count")
    }
   }
  }
@@ -201,7 +208,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    Text("Pilih menu, isi harga, lalu aktifkan agar bisa dipesan.")
    Button(onClick = { tab = "Menu"; search = ""; categoryFilter = null }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
   }
- } else if (matches.none { it.active } && seeded) Text("Tidak ada menu aktif yang cocok.")
+ } else if (available.isEmpty() && seeded) Text("Tidak ada menu aktif yang cocok.")
  if (lines.isNotEmpty()) {
  Panel {
  Text("Ringkasan pesanan", style = MaterialTheme.typography.titleLarge)
@@ -226,6 +233,28 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    db.saveMenu(original.takeIf { it.name.isNotEmpty() }, updated)
    cart = cart - original.id
    edit = null
+  }
+ }
+}
+
+@Composable
+private fun CashierMenuCard(menu: Menu, count: Int, canAdd: Boolean, modifier: Modifier, onAdd: () -> Unit) {
+ OutlinedCard(
+  modifier = modifier,
+  shape = RoundedCornerShape(18.dp),
+  border = BorderStroke(1.dp, Color(0xFFE1D9C6)),
+  colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+ ) {
+  Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+   MenuPhoto(menu.photoJpeg, Modifier.fillMaxWidth().height(74.dp))
+   Text(menu.name, style = MaterialTheme.typography.titleMedium, minLines = 2, maxLines = 2,
+    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+   Text(rp(requireNotNull(menu.priceRupiah)), color = Forest, fontWeight = FontWeight.Bold)
+   menu.stock?.let { Text(if (it == 0) "Habis" else "Stok $it", style = MaterialTheme.typography.bodySmall) }
+   Button(onClick = onAdd, enabled = canAdd, modifier = Modifier.fillMaxWidth(),
+    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp)) {
+    Text(if (count == 0) "+ Tambah" else "+ Tambah · $count")
+   }
   }
  }
 }
