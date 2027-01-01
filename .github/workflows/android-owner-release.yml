@@ -54,15 +54,19 @@ jobs:
             -alias warung-bu-mega -storepass:env WARUNG_KEYSTORE_PASSWORD -file "$key_dir/warung.cer"
           printf '%s  %s\n' "$WARUNG_CERT_SHA256" "$key_dir/warung.cer" | sha256sum -c
           tools_dir="$ANDROID_HOME/build-tools/35.0.0"
+          version="$(jq -er '.elements[0].versionName' android/app/build/outputs/apk/release/output-metadata.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk="Warung-Bu-Mega-$version.apk"
           mkdir -p owner-apk
           "$tools_dir/apksigner" sign --ks "$key_dir/warung.p12" --ks-type PKCS12 \
             --ks-key-alias warung-bu-mega --ks-pass env:WARUNG_KEYSTORE_PASSWORD --v4-signing-enabled false \
-            --out owner-apk/Warung-Bu-Mega.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+            --out "owner-apk/$apk" android/app/build/outputs/apk/release/app-release-unsigned.apk
           unset WARUNG_KEYSTORE_PASSWORD
-          "$tools_dir/apksigner" verify --verbose --print-certs owner-apk/Warung-Bu-Mega.apk > owner-apk/signature.txt
+          "$tools_dir/apksigner" verify --verbose --print-certs "owner-apk/$apk" > owner-apk/signature.txt
           grep -Fqx "Signer #1 certificate SHA-256 digest: $WARUNG_CERT_SHA256" owner-apk/signature.txt
           cd owner-apk
-          sha256sum Warung-Bu-Mega.apk > SHA256SUMS
+          sha256sum "$apk" > SHA256SUMS
+          printf 'WARUNG_APK=%s\nWARUNG_VERSION=%s\n' "$apk" "$version" >> "$GITHUB_ENV"
       - name: Save files in an unpublished draft for the owner
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,6 +74,8 @@ jobs:
           set -euo pipefail
           label="warung-owner-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           url="$(gh release create "$label" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "Warung Bu Mega · $label" --notes "APK bertanda tangan untuk pemilik. Commit $GITHUB_SHA." \
-            owner-apk/Warung-Bu-Mega.apk owner-apk/SHA256SUMS owner-apk/signature.txt)"
+            --title "Warung Bu Mega $WARUNG_VERSION" --notes "APK bertanda tangan untuk pemilik. Commit $GITHUB_SHA." \
+            "owner-apk/$WARUNG_APK" owner-apk/SHA256SUMS owner-apk/signature.txt)"
+          gh release view "$label" --repo "$GITHUB_REPOSITORY" --json isDraft,assets |
+            jq -e --arg apk "$WARUNG_APK" '(.isDraft == true) and ([.assets[].name] | index($apk) != null and index("SHA256SUMS") != null and index("signature.txt") != null)' >/dev/null
           printf 'APK pemilik tersedia pada [draf privat](%s).\n' "$url" >> "$GITHUB_STEP_SUMMARY"
