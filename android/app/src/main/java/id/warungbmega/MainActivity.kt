@@ -1,5 +1,12 @@
 package id.warungbmega
 import android.os.Bundle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -27,7 +34,7 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
  private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3, LocalDatabase.MIGRATION_3_4).build() }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent {
- MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFF214C39))) { Warung(db) }
+ MaterialTheme(colorScheme=WarungColors) { Warung(db) }
  }}
 }
 private val initial=listOf("Nasi Kare Sapi","Lontong Kare Sapi","Nasi Kare Kambing","Lontong Kare Kambing","Es Teh","Teh Anget","Es Jeruk Peras","Jeruk Anget")
@@ -63,34 +70,62 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  LaunchedEffect(db){ initial.forEachIndexed{i,n->db.menu().seed(Menu("seed-"+i,n,null,false))}; seeded = true }
  val lines=menus.filter{it.id in cart && it.active && it.priceRupiah!=null}.map{Line(it.id,it.name,it.priceRupiah!!,cart.getValue(it.id))}
  val total=lines.sumOf{it.price*it.qty}
- Surface(Modifier.fillMaxSize()){Column(Modifier.fillMaxSize().padding(16.dp)){
- Text("Warung Bu Mega",style=MaterialTheme.typography.headlineSmall)
- Text("Kasir offline")
- Column {
-  listOf(listOf("Kasir", "Menu", "Riwayat"), listOf("Dapur", "Laporan")).forEach { tabs ->
-   Row { tabs.forEach { t -> TextButton(onClick = { tab = t }, enabled = !busy) { Text(t) } } }
+ var connections by remember { mutableStateOf(false) }
+ var search by remember { mutableStateOf("") }
+ val scroll = rememberScrollState()
+ Scaffold(
+  topBar = { WarungHeader() },
+  bottomBar = { WarungNav(tab, busy) { next ->
+   tab = next
+   search = ""
+   msg = ""
+   scope.launch { scroll.scrollTo(0) }
+  } }
+ ) { insets ->
+ Column(Modifier.fillMaxSize().padding(insets).imePadding().verticalScroll(scroll).padding(16.dp),
+  verticalArrangement = Arrangement.spacedBy(12.dp)) {
+ val title = when (tab) {
+  "Kasir" -> "Pesanan baru"
+  "Menu" -> "Kelola menu"
+  "Dapur" -> "Antrean dapur"
+  "Riwayat" -> "Riwayat transaksi"
+  else -> "Laporan"
+ }
+ Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+ if (msg.isNotEmpty()) Text(msg, color = Forest)
+ if (tab == "Menu") {
+  Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+   Button(onClick = { edit = Menu(UUID.randomUUID().toString(), "", null, false) }) { Text("+ Tambah menu") }
+   OutlinedButton(onClick = { connections = !connections }) { Text(if (connections) "Tutup" else "Sinkronisasi") }
   }
  }
- Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
- FirebaseMenu(context, menus, seeded && snapshot != null, tab == "Menu")
- CatalogSync(context, menus, seeded && snapshot != null, tab == "Menu")
- if(tab=="Menu"){
- Button(onClick={edit=Menu(UUID.randomUUID().toString(),"",null,false)}){Text("Tambah menu")}
- OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
- menus.forEach { menu ->
-  OutlinedButton(onClick = { edit = menu }, modifier = Modifier.fillMaxWidth()) {
-   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+ val showSync = tab == "Menu" && connections
+ FirebaseMenu(context, menus, seeded && snapshot != null, showSync)
+ CatalogSync(context, menus, seeded && snapshot != null, showSync)
+ if (showSync) OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
+ if ((tab == "Menu" || tab == "Kasir") && menus.isNotEmpty()) {
+  OutlinedTextField(search, { search = it }, placeholder = { Text("Cari makanan atau minuman") },
+   singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp))
+ }
+ val matches = menus.filter { it.name.contains(search.trim(), ignoreCase = true) }
+ if (tab == "Menu") {
+ if (matches.isEmpty()) Text("Tidak ada menu yang cocok.")
+ matches.forEach { menu ->
+  ElevatedCard(onClick = { edit = menu }, modifier = Modifier.fillMaxWidth()) {
+   Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     MenuPhoto(menu.photoJpeg, Modifier.size(58.dp))
     Column(Modifier.weight(1f)) {
-     Text(menu.name)
+     Text(menu.name, fontWeight = FontWeight.Bold)
      Text((menu.priceRupiah?.let { rp(it) } ?: "Atur harga") + if (menu.active) " • Aktif" else " • Nonaktif")
     }
-    Text("Edit")
+    Text("Edit", color = Forest, fontWeight = FontWeight.Bold)
    }
   }
  }
  } else if(tab=="Riwayat"){
+  if (sales.isEmpty()) Text("Belum ada transaksi.")
   sales.forEach { sale ->
+  Panel {
   Text(rp(sale.total) + " • " + sale.method + " • " + java.util.Date(sale.createdAt))
   Text(receipt(sale))
   TextButton(onClick = {
@@ -99,11 +134,13 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
     putExtra(Intent.EXTRA_TEXT, receipt(sale))
    }, "Bagikan struk"))
   }) { Text("Bagikan struk") }
+  }
  }
  } else if (tab == "Dapur") {
   val pending = sales.filter { it.kitchenStatus == "WAITING" || it.kitchenStatus == "COOKING" }.asReversed()
   if (pending.isEmpty()) Text("Antrean dapur kosong.")
   pending.forEach { sale ->
+   Panel {
    val status = requireNotNull(sale.kitchenStatus)
    val next = if (status == "WAITING") "COOKING" else "READY"
    Text("Pesanan " + sale.id.take(8) + if (status == "WAITING") " • Menunggu" else " • Dimasak")
@@ -114,10 +151,12 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
      catch (_: Exception) { msg = "Status dapur gagal disimpan." }
     }
    }) { Text(if (status == "WAITING") "Mulai masak" else "Tandai siap") }
+   }
   }
  } else if (tab == "Laporan") {
   val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
   val today = sales.filter { day.format(java.util.Date(it.createdAt)) == day.format(java.util.Date()) }
+  Panel {
   Text("Penjualan hari ini", style = MaterialTheme.typography.titleLarge)
   Text("${today.size} transaksi")
   today.groupBy { it.method }.forEach { (method, rows) ->
@@ -126,8 +165,9 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    }
    Text("$method • Rp" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(amount))
   }
+  }
  } else {
- menus.filter { it.active && (it.priceRupiah ?: 0) > 0 }.forEach { m ->
+ matches.filter { it.active && (it.priceRupiah ?: 0) > 0 }.forEach { m ->
   val limit = minOf(999, m.stock ?: 999)
   val count = cart[m.id] ?: 0
   ElevatedCard(onClick = { cart = cart + (m.id to (count + 1)) },
@@ -144,22 +184,33 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    }
   }
  }
- if(menus.none { it.active }) Text("Aktifkan menu dan harga melalui tab Menu.")
+ if (menus.none { it.active } && seeded) {
+  Panel {
+   Bowl(Modifier.size(70.dp).align(Alignment.CenterHorizontally))
+   Text("Siapkan menu pertama", style = MaterialTheme.typography.titleLarge)
+   Text("Pilih menu, isi harga, lalu aktifkan agar bisa dipesan.")
+   Button(onClick = { tab = "Menu"; search = "" }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
+  }
+ } else if (matches.none { it.active } && seeded) Text("Tidak ada menu aktif yang cocok.")
+ if (lines.isNotEmpty()) {
+ Panel {
+ Text("Ringkasan pesanan", style = MaterialTheme.typography.titleLarge)
  lines.forEach{l->Row{Text(l.name+" × "+l.qty,Modifier.weight(1f));TextButton(enabled=!busy,onClick={cart=if(l.qty==1)cart-l.id else cart+(l.id to l.qty-1)}){Text("−")}}}
  Text("Total "+rp(total),style=MaterialTheme.typography.headlineSmall)
- Row{listOf("Tunai","QRIS","Transfer").forEach{m->FilterChip(selected=method==m,onClick={method=m},label={Text(m)},enabled=!busy)}}
- if(method=="Tunai"){OutlinedTextField(cash,{cash=it.filter(Char::isDigit).take(15)},label={Text("Uang diterima")},enabled=!busy);Text("Kembalian "+rp(((cash.toLongOrNull()?:0)-total).coerceAtLeast(0)))}
+ Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)){listOf("Tunai","QRIS","Transfer").forEach{m->FilterChip(selected=method==m,onClick={method=m},label={Text(m)},enabled=!busy)}}
+ if(method=="Tunai"){OutlinedTextField(cash,{cash=it.filter(Char::isDigit).take(15)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),label={Text("Uang diterima")},enabled=!busy);Text("Kembalian "+rp(((cash.toLongOrNull()?:0)-total).coerceAtLeast(0)))}
  else Text("Pastikan pembayaran sudah diterima sebelum menyimpan.")
- Button(enabled=!busy&&lines.isNotEmpty()&&lines.size==cart.size&&(method!="Tunai"||(cash.toLongOrNull()?:0)>=total),onClick={
+ Button(modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy&&lines.isNotEmpty()&&lines.size==cart.size&&(method!="Tunai"||(cash.toLongOrNull()?:0)>=total),onClick={
  busy=true
  val snapshot=cart.toMap();val prices=lines.associate{it.id to it.price};val paymentMethod=method;val paid=cash.toLongOrNull()?:0
  scope.launch{try{val sale=db.checkout(UUID.randomUUID().toString(),snapshot,prices,paymentMethod,paid);cart=emptyMap();cash="";msg="Transaksi tersimpan: "+rp(sale.total)}catch(e:Exception){msg="Gagal menyimpan: "+(e.message?:"Kesalahan database")}finally{busy=false}}
  }){Text("Konfirmasi pembayaran")}
  TextButton(enabled=!busy,onClick={cart=emptyMap();cash=""}){Text("Kosongkan pesanan")}
  }
- Text(msg)
  }
- }}
+ }
+ }
+ }
  edit?.let { original ->
   MenuEditor(original, onDismiss = { edit = null }) { updated ->
    db.saveMenu(original.takeIf { it.name.isNotEmpty() }, updated)
@@ -176,8 +227,8 @@ private fun MenuPhoto(encoded: String?, modifier: Modifier) {
   value = withContext(Dispatchers.IO) { decodeMenuPhoto(encoded) }
  }
  bitmap?.let {
-  Image(it.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
- } ?: Box(modifier, contentAlignment = Alignment.Center) { Text("Tanpa foto", style = MaterialTheme.typography.labelSmall) }
+  Image(it.asImageBitmap(), contentDescription = null, modifier = modifier.clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+ } ?: Box(modifier.background(Color(0xFFF9EACB), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Bowl(Modifier.size(36.dp)) }
 }
 
 @Composable
