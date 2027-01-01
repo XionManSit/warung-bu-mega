@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
   val transparent = android.graphics.Color.TRANSPARENT
   enableEdgeToEdge(
    statusBarStyle = SystemBarStyle.light(transparent, transparent),
-   navigationBarStyle = SystemBarStyle.light(transparent, android.graphics.Color.WHITE)
+   navigationBarStyle = SystemBarStyle.light(transparent, 0xFF2B211C.toInt())
   )
   setContent { MaterialTheme(colorScheme = WarungColors, typography = WarungTypography) { Warung(db) } }
  }
