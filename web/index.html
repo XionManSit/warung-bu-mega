@@ -11,14 +11,19 @@
 </head>
 <body>
   <main>
-    <header><h1>Warung Bu Mega</h1><p>Kare sapi &amp; kambing</p></header>
+    <header>
+      <div class="emblem" aria-hidden="true"><i></i></div>
+      <div><h1>Warung Bu Mega</h1><p>Kare sapi &amp; kambing</p></div>
+    </header>
     <section aria-labelledby="menu-title">
-      <div class="catalog-heading"><h2 id="menu-title">Menu</h2><button id="refresh" type="button">Perbarui menu</button></div>
+      <div class="catalog-heading"><h2 id="menu-title">Pilihan menu</h2><button id="refresh" type="button">Perbarui menu</button></div>
       <p id="status" role="status">Memuat menu…</p>
+      <input id="search" type="search" placeholder="Cari makanan atau minuman" aria-label="Cari menu">
+      <p id="empty" hidden>Tidak ada menu yang cocok.</p>
       <ul id="menu"></ul>
     </section>
     <section aria-labelledby="order-title">
-      <h2 id="order-title">Pesanan</h2>
+      <h2 id="order-title">Pesananmu</h2>
       <ul id="cart"></ul>
       <p id="total" aria-live="polite"></p>
       <a id="order" hidden target="_blank" rel="noopener noreferrer">Buka draf pesanan di WhatsApp</a>

@@ -71,6 +71,17 @@ async function start() {
   const cart = new Map();
   let menu = [];
   let loading = false;
+  const search = document.querySelector('#search');
+  function filterRows() {
+    const query = search.value.trim().toLocaleLowerCase('id');
+    let count = 0;
+    for (const row of menuElement.children) {
+      row.hidden = !row.dataset.name.includes(query);
+      if (!row.hidden) count++;
+    }
+    document.querySelector('#empty').hidden = count > 0 || !query;
+  }
+  search.addEventListener('input', filterRows);
 
   function button(label, action) {
     const node = document.createElement('button');
@@ -120,6 +131,7 @@ async function start() {
         const row = document.createElement('li');
         const info = document.createElement('div');
         info.className = 'menu-item-info';
+        row.dataset.name = item.name.toLocaleLowerCase('id');
         if (item.photo) {
           const image = document.createElement('img');
           image.src = item.photo;
@@ -129,14 +141,24 @@ async function start() {
           image.height = 80;
           info.append(image);
         }
-        const label = document.createElement('span');
-        label.textContent = `${item.name} · ${item.price === null ? 'Tanya harga' : rupiah.format(item.price)}`;
+        else {
+          const illustration = document.createElement('div');
+          illustration.className = /teh|jeruk|kopi|susu/i.test(item.name) ? 'drink' : 'curry';
+          illustration.setAttribute('aria-hidden', 'true');
+          info.append(illustration);
+        }
+        const label = document.createElement('strong');
+        label.textContent = item.name;
         info.append(label);
+        const price = document.createElement('span');
+        price.textContent = item.price === null ? 'Tanya harga' : rupiah.format(item.price);
+        info.append(price);
         row.append(info);
         if (item.active) row.append(button('Tambah', () => update(item.id, 1)));
         else if (item.price !== null) row.append('Habis');
         return row;
       }));
+      filterRows();
       render();
       if (changed.length) status.textContent = 'Menu berubah. Pilih ulang item yang dihapus dari keranjang.';
     } catch {
