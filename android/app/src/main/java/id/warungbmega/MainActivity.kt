@@ -33,7 +33,9 @@ class MainActivity : ComponentActivity() {
 private val initial=listOf("Nasi Kare Sapi","Lontong Kare Sapi","Nasi Kare Kambing","Lontong Kare Kambing","Es Teh","Teh Anget","Es Jeruk Peras","Jeruk Anget")
 private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.Locale("id","ID")).format(n)
 @Composable fun Warung(db:LocalDatabase){
- val menus by db.menu().observe().collectAsState(initial=emptyList())
+ val snapshot by remember(db) { db.menu().observe() }.collectAsState(initial = null)
+ val menus = snapshot.orEmpty()
+ var seeded by remember { mutableStateOf(false) }
  val sales by db.sales().observe().collectAsState(initial=emptyList())
  val scope=rememberCoroutineScope()
  val context = LocalContext.current
@@ -58,7 +60,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    catch (error: Exception) { msg = error.message ?: "Gagal menyimpan katalog" }
   }
  }
- LaunchedEffect(db){ initial.forEachIndexed{i,n->db.menu().seed(Menu("seed-"+i,n,null,false))} }
+ LaunchedEffect(db){ initial.forEachIndexed{i,n->db.menu().seed(Menu("seed-"+i,n,null,false))}; seeded = true }
  val lines=menus.filter{it.id in cart && it.active && it.priceRupiah!=null}.map{Line(it.id,it.name,it.priceRupiah!!,cart.getValue(it.id))}
  val total=lines.sumOf{it.price*it.qty}
  Surface(Modifier.fillMaxSize()){Column(Modifier.fillMaxSize().padding(16.dp)){
@@ -70,6 +72,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   }
  }
  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ CatalogSync(context, menus, seeded && snapshot != null, tab == "Menu")
  if(tab=="Menu"){
  Button(onClick={edit=Menu(UUID.randomUUID().toString(),"",null,false)}){Text("Tambah menu")}
  OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
@@ -123,8 +126,24 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    Text("$method • Rp" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("id", "ID")).format(amount))
   }
  } else {
- menus.filter{it.active && (it.priceRupiah?:0)>0}.forEach{m->OutlinedButton(enabled=!busy,onClick={cart=cart+(m.id to ((cart[m.id]?:0)+1).coerceAtMost(999))}){Text(m.name+" "+rp(m.priceRupiah!!))}}
- if(lines.isEmpty())Text("Aktifkan menu dan harga melalui tab Menu.")
+ menus.filter { it.active && (it.priceRupiah ?: 0) > 0 }.forEach { m ->
+  val limit = minOf(999, m.stock ?: 999)
+  val count = cart[m.id] ?: 0
+  ElevatedCard(onClick = { cart = cart + (m.id to (count + 1)) },
+   enabled = !busy && count < limit, modifier = Modifier.fillMaxWidth()) {
+   Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    MenuPhoto(m.photoJpeg, Modifier.size(72.dp))
+    Column(Modifier.weight(1f)) {
+     Text(m.name, style = MaterialTheme.typography.titleMedium)
+     Text(rp(requireNotNull(m.priceRupiah)))
+     m.stock?.let { Text(if (it == 0) "Habis" else "Stok $it") }
+    }
+    Text(if (count == 0) "+ Tambah" else "× $count")
+   }
+  }
+ }
+ if(menus.none { it.active }) Text("Aktifkan menu dan harga melalui tab Menu.")
  lines.forEach{l->Row{Text(l.name+" × "+l.qty,Modifier.weight(1f));TextButton(enabled=!busy,onClick={cart=if(l.qty==1)cart-l.id else cart+(l.id to l.qty-1)}){Text("−")}}}
  Text("Total "+rp(total),style=MaterialTheme.typography.headlineSmall)
  Row{listOf("Tunai","QRIS","Transfer").forEach{m->FilterChip(selected=method==m,onClick={method=m},label={Text(m)},enabled=!busy)}}
