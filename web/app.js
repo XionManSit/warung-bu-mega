@@ -40,7 +40,8 @@ async function start() {
   const totalElement = document.querySelector('#total');
   const order = document.querySelector('#order');
   const cart = new Map();
-  let menu;
+  let menu = [];
+  let loading = false;
 
   function button(label, action) {
     const node = document.createElement('button');
@@ -74,36 +75,56 @@ async function start() {
       : 'Harga dan ketersediaan dikonfirmasi langsung oleh warung.';
   }
 
-  try {
-    const response = await fetch('./menu.json', {cache:'no-cache'});
-    if (!response.ok) throw new Error('Menu tidak tersedia');
-    menu = validateMenu(await response.json());
-    menuElement.replaceChildren(...menu.map(item => {
-      const row = document.createElement('li');
-      const info = document.createElement('div');
-      info.className = 'menu-item-info';
-      if (item.photo) {
-        const image = document.createElement('img');
-        image.src = item.photo;
-        image.alt = '';
-        image.loading = 'lazy';
-        image.width = 80;
-        image.height = 80;
-        info.append(image);
-      }
-      const label = document.createElement('span');
-      label.textContent = `${item.name} · ${item.price === null ? 'Tanya harga' : rupiah.format(item.price)}`;
-      info.append(label);
-      row.append(info);
-      if (item.active) row.append(button('Tambah', () => update(item.id, 1)));
-      return row;
-    }));
-    window.addEventListener('online', render);
-    window.addEventListener('offline', render);
-    render();
-  } catch {
-    status.textContent = 'Menu belum tersedia di perangkat ini. Buka lagi saat online atau hubungi warung.';
+  async function refresh() {
+    if (loading) return;
+    loading = true;
+    try {
+      const response = await fetch('./menu.json', {cache:'no-cache'});
+      if (!response.ok) throw new Error('Menu tidak tersedia');
+      const latest = validateMenu(await response.json());
+      const changed = [...cart.keys()].filter(id => {
+        const before = menu.find(item => item.id === id);
+        const after = latest.find(item => item.id === id);
+        return !after?.active || before.price !== after.price || before.name !== after.name;
+      });
+      changed.forEach(id => cart.delete(id));
+      menu = latest;
+      menuElement.replaceChildren(...menu.map(item => {
+        const row = document.createElement('li');
+        const info = document.createElement('div');
+        info.className = 'menu-item-info';
+        if (item.photo) {
+          const image = document.createElement('img');
+          image.src = item.photo;
+          image.alt = '';
+          image.loading = 'lazy';
+          image.width = 80;
+          image.height = 80;
+          info.append(image);
+        }
+        const label = document.createElement('span');
+        label.textContent = `${item.name} · ${item.price === null ? 'Tanya harga' : rupiah.format(item.price)}`;
+        info.append(label);
+        row.append(info);
+        if (item.active) row.append(button('Tambah', () => update(item.id, 1)));
+        else if (item.price !== null) row.append('Habis');
+        return row;
+      }));
+      render();
+      if (changed.length) status.textContent = 'Menu berubah. Pilih ulang item yang dihapus dari keranjang.';
+    } catch {
+      status.textContent = 'Pembaruan gagal. Periksa koneksi atau hubungi warung.';
+    } finally {
+      loading = false;
+    }
   }
+  window.addEventListener('online', refresh);
+  window.addEventListener('offline', render);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine) refresh();
+  });
+  document.querySelector('#refresh').addEventListener('click', refresh);
+  await refresh();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 

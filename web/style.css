@@ -12,3 +12,5 @@ a{color:#214c39}
 button:focus-visible,a:focus-visible{outline:3px solid #b98229;outline-offset:3px}
 .menu-item-info{display:flex;align-items:center;gap:.75rem;min-width:0;overflow-wrap:anywhere}
 .menu-item-info img{width:clamp(3rem,16vw,5rem);height:clamp(3rem,16vw,5rem);flex:none;object-fit:cover;border-radius:.65rem;background:#fff5e5}
+
+.catalog-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
