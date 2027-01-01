@@ -8,3 +8,5 @@ local.properties
 node_modules/
 
 backend/.catalog/
+
+data-local/
