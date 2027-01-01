@@ -99,7 +99,12 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
                 val raw = withContext(Dispatchers.IO) {
                     requireNotNull(context.contentResolver.openInputStream(uri)).bufferedReader().use {
                         val buffer = CharArray(65537)
-                        val count = it.readBlock(buffer, 0, buffer.size)
+                        var count = 0
+                        while (count < buffer.size) {
+                            val read = it.read(buffer, count, buffer.size - count)
+                            if (read <= 0) break
+                            count += read
+                        }
                         require(count in 1..65536)
                         String(buffer, 0, count)
                     }

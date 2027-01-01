@@ -33,6 +33,35 @@ function orderDraft(menu, cart) {
   return {lines, total, url: lines.length ? `${whatsapp}?text=${encodeURIComponent(text)}` : null};
 }
 
+function firebaseItems(value) {
+  if (!value || !Number.isInteger(value.count)) throw new Error('Katalog belum tersedia');
+  const items = value.items ?? [];
+  if (!Array.isArray(items) || items.length !== value.count) throw new Error('Katalog tidak lengkap');
+  return validateMenu(items);
+}
+
+async function readCatalog() {
+  if (new URLSearchParams(location.search).get('katalog') !== 'firebase') {
+    const response = await fetch('./menu.json', {cache:'no-cache'});
+    if (!response.ok) throw new Error('Menu tidak tersedia');
+    return validateMenu(await response.json());
+  }
+  const url = 'https://bumega-230d6-default-rtdb.asia-southeast1.firebasedatabase.app/catalog.json';
+  const cache = await caches.open('warung-firebase-public-v1');
+  let response;
+  try {
+    response = await fetch(url, {credentials:'omit', cache:'no-cache'});
+  } catch (error) {
+    const saved = await cache.match(url);
+    if (!saved) throw error;
+    return firebaseItems(await saved.json());
+  }
+  if (!response.ok) throw new Error('Katalog tidak dapat dibaca');
+  const items = firebaseItems(await response.clone().json());
+  await cache.put(url, response);
+  return items;
+}
+
 async function start() {
   const status = document.querySelector('#status');
   const menuElement = document.querySelector('#menu');
@@ -79,9 +108,7 @@ async function start() {
     if (loading) return;
     loading = true;
     try {
-      const response = await fetch('./menu.json', {cache:'no-cache'});
-      if (!response.ok) throw new Error('Menu tidak tersedia');
-      const latest = validateMenu(await response.json());
+      const latest = await readCatalog();
       const changed = [...cart.keys()].filter(id => {
         const before = menu.find(item => item.id === id);
         const after = latest.find(item => item.id === id);
@@ -129,4 +156,4 @@ async function start() {
 }
 
 if (typeof document !== 'undefined') start();
-if (typeof module !== 'undefined') module.exports = {validateMenu, orderDraft};
+if (typeof module !== 'undefined') module.exports = {validateMenu, orderDraft, firebaseItems};

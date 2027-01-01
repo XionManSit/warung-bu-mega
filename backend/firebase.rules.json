@@ -1,0 +1,24 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "catalog": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === root.child('settings/ownerUid').val() && newData.exists()",
+      ".validate": "newData.hasChild('count') && (newData.child('count').val() === 0 || newData.hasChild('items'))",
+      "count": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+      "items": {
+        "$index": {
+          ".validate": "$index.matches(/^(0|[1-9][0-9]?)$/) && newData.hasChildren(['id', 'name', 'price', 'active'])",
+          "id": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,60}$/)" },
+          "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100" },
+          "price": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000000" },
+          "active": { ".validate": "newData.isBoolean()" },
+          "photo": { ".validate": "newData.isString() && newData.val().length <= 240023 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+          "$other": { ".validate": false }
+        }
+      },
+      "$other": { ".validate": false }
+    }
+  }
+}
