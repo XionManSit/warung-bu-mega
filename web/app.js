@@ -1,1 +1,95 @@
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
+'use strict';
+
+const rupiah = new Intl.NumberFormat('id-ID', {style:'currency', currency:'IDR', maximumFractionDigits:0});
+const whatsapp = 'https://wa.me/6285161685851';
+
+function validateMenu(value) {
+  if (!Array.isArray(value) || value.length > 100) throw new Error('Menu tidak valid');
+  const seen = new Set();
+  for (const item of value) {
+    if (!item || typeof item.id !== 'string' || !/^[a-z0-9-]{1,60}$/.test(item.id)
+        || seen.has(item.id) || typeof item.name !== 'string' || !item.name.trim()
+        || item.name.length > 100 || typeof item.active !== 'boolean'
+        || (item.price !== null && (!Number.isInteger(item.price) || item.price < 1 || item.price > 1e9))
+        || (item.active && item.price === null)) throw new Error('Data menu tidak valid');
+    seen.add(item.id);
+  }
+  return value;
+}
+
+function orderDraft(menu, cart) {
+  const lines = menu.filter(item => item.active && cart.has(item.id)).map(item => {
+    const quantity = cart.get(item.id);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new Error('Jumlah tidak valid');
+    return {name:item.name, quantity, subtotal:item.price * quantity};
+  });
+  if (lines.length !== cart.size) throw new Error('Menu pesanan berubah');
+  const total = lines.reduce((sum, item) => sum + item.subtotal, 0);
+  const text = ['Halo Warung Bu Mega, saya ingin pesan:',
+    ...lines.map(item => `${item.name} × ${item.quantity} — ${rupiah.format(item.subtotal)}`),
+    `Perkiraan total ${rupiah.format(total)}. Mohon konfirmasi ketersediaan.`].join('\n');
+  return {lines, total, url: lines.length ? `${whatsapp}?text=${encodeURIComponent(text)}` : null};
+}
+
+async function start() {
+  const status = document.querySelector('#status');
+  const menuElement = document.querySelector('#menu');
+  const cartElement = document.querySelector('#cart');
+  const totalElement = document.querySelector('#total');
+  const order = document.querySelector('#order');
+  const cart = new Map();
+  let menu;
+
+  function button(label, action) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.textContent = label;
+    node.addEventListener('click', action);
+    return node;
+  }
+
+  function update(id, delta) {
+    const amount = Math.min(99, (cart.get(id) ?? 0) + delta);
+    if (amount > 0) cart.set(id, amount);
+    else cart.delete(id);
+    render();
+  }
+
+  function render() {
+    const draft = orderDraft(menu, cart);
+    cartElement.replaceChildren(...menu.filter(item => cart.has(item.id)).map(item => {
+      const row = document.createElement('li');
+      row.textContent = `${item.name} × ${cart.get(item.id)}`;
+      row.append(button('Kurangi', () => update(item.id, -1)));
+      return row;
+    }));
+    totalElement.textContent = draft.lines.length ? `Perkiraan total ${rupiah.format(draft.total)}` : 'Keranjang kosong.';
+    order.hidden = !draft.url || !navigator.onLine;
+    if (order.hidden) order.removeAttribute('href');
+    else order.href = draft.url;
+    status.textContent = !navigator.onLine ? 'Offline. Pesanan bisa disiapkan, lalu dibuka di WhatsApp saat online.'
+      : menu.some(item => item.active) ? ''
+      : 'Harga dan ketersediaan dikonfirmasi langsung oleh warung.';
+  }
+
+  try {
+    const response = await fetch('./menu.json', {cache:'no-cache'});
+    if (!response.ok) throw new Error('Menu tidak tersedia');
+    menu = validateMenu(await response.json());
+    menuElement.replaceChildren(...menu.map(item => {
+      const row = document.createElement('li');
+      row.textContent = `${item.name} · ${item.price === null ? 'Tanya harga' : rupiah.format(item.price)}`;
+      if (item.active) row.append(button('Tambah', () => update(item.id, 1)));
+      return row;
+    }));
+    window.addEventListener('online', render);
+    window.addEventListener('offline', render);
+    render();
+  } catch {
+    status.textContent = 'Menu belum tersedia di perangkat ini. Buka lagi saat online atau hubungi warung.';
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+if (typeof document !== 'undefined') start();
+if (typeof module !== 'undefined') module.exports = {validateMenu, orderDraft};

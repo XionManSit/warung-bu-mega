@@ -1,1 +1,35 @@
-const CACHE='bu-mega-f01-v1'; const ASSETS=['./','./index.html','./app.js','./manifest.webmanifest','./icon.svg']; self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)))); self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('bu-mega-')&&k!==CACHE).map(k=>caches.delete(k)))))); self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return; if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('./index.html')));return;} if(ASSETS.some(a=>new URL(a,self.location.href).href===e.request.url))e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});
+const CACHE = 'bu-mega-f04-v1';
+const ASSETS = ['./index.html', './app.js', './style.css', './menu.json', './manifest.webmanifest', './icon.svg'];
+const URLS = ASSETS.map(path => new URL(path, self.location.href).href);
+const MENU = new URL('./menu.json', self.location.href).href;
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith('bu-mega-') && key !== CACHE)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  if (request.mode === 'navigate' || request.url === MENU) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const response = await fetch(request);
+        if (!response.ok) throw new Error('Network response unavailable');
+        if (request.url === MENU) await cache.put(request, response.clone());
+        return response;
+      } catch {
+        return await cache.match(request.url === MENU ? MENU : './index.html') || Response.error();
+      }
+    })());
+  } else if (URLS.includes(request.url)) {
+    event.respondWith(caches.match(request).then(response => response || fetch(request)));
+  }
+});

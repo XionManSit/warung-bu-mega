@@ -1,0 +1,10 @@
+[
+  {"id":"nasi-sapi","name":"Nasi Kare Sapi","price":null,"active":false},
+  {"id":"lontong-sapi","name":"Lontong Kare Sapi","price":null,"active":false},
+  {"id":"nasi-kambing","name":"Nasi Kare Kambing","price":null,"active":false},
+  {"id":"lontong-kambing","name":"Lontong Kare Kambing","price":null,"active":false},
+  {"id":"es-teh","name":"Es Teh","price":null,"active":false},
+  {"id":"teh-anget","name":"Teh Anget","price":null,"active":false},
+  {"id":"es-jeruk","name":"Es Jeruk Peras","price":null,"active":false},
+  {"id":"jeruk-anget","name":"Jeruk Anget","price":null,"active":false}
+]

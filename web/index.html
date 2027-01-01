@@ -1,1 +1,29 @@
-<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#214c39"><link rel="manifest" href="manifest.webmanifest"><title>Warung Bu Mega</title><style>body{font:16px system-ui;background:#fff5e5;color:#214c39;margin:0}main{max-width:640px;margin:auto;padding:24px}header{background:#214c39;color:white;padding:24px;border-radius:20px}li{padding:14px;background:white;margin:8px 0;border-radius:12px}ul{list-style:none;padding:0}</style><main><header><h1>Warung Bu Mega</h1><p>Kare Sapi &amp; Kambing</p></header><h2>Menu</h2><ul><li>Nasi Kare Sapi</li><li>Lontong Kare Sapi</li><li>Nasi Kare Kambing</li><li>Lontong Kare Kambing</li><li>Es Teh</li><li>Teh Anget</li><li>Es Jeruk Peras</li><li>Jeruk Anget</li></ul><p>Preview F01 — harga dan pemesanan belum aktif.</p></main><script src="app.js"></script></html>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#214c39">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <title>Warung Bu Mega</title>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><h1>Warung Bu Mega</h1><p>Kare sapi &amp; kambing</p></header>
+    <section aria-labelledby="menu-title">
+      <h2 id="menu-title">Menu</h2>
+      <p id="status" role="status">Memuat menu…</p>
+      <ul id="menu"></ul>
+    </section>
+    <section aria-labelledby="order-title">
+      <h2 id="order-title">Pesanan</h2>
+      <ul id="cart"></ul>
+      <p id="total" aria-live="polite"></p>
+      <a id="order" hidden target="_blank" rel="noopener noreferrer">Buka draf pesanan di WhatsApp</a>
+      <p><a href="https://wa.me/6285161685851">Tanya harga atau ketersediaan</a></p>
+    </section>
+  </main>
+</body>
+</html>
