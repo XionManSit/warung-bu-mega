@@ -1,5 +1,14 @@
 package id.warungbmega
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
@@ -16,7 +25,7 @@ import androidx.room.Room
 import kotlinx.coroutines.launch
 import java.util.UUID
 class MainActivity : ComponentActivity() {
- private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3).build() }
+ private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3, LocalDatabase.MIGRATION_3_4).build() }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent {
  MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFF214C39))) { Warung(db) }
  }}
@@ -35,6 +44,20 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  var msg by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
  var edit by remember { mutableStateOf<Menu?>(null) }
+ val exportCatalog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+  if (uri != null) scope.launch {
+   try {
+    val data = publicCatalog(db.menu().all())
+    withContext(Dispatchers.IO) {
+     requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+      it.write(data.toByteArray(Charsets.UTF_8))
+     }
+    }
+    msg = "Katalog tersimpan."
+   } catch (error: CancellationException) { throw error }
+   catch (error: Exception) { msg = error.message ?: "Gagal menyimpan katalog" }
+  }
+ }
  LaunchedEffect(db){ initial.forEachIndexed{i,n->db.menu().seed(Menu("seed-"+i,n,null,false))} }
  val lines=menus.filter{it.id in cart && it.active && it.priceRupiah!=null}.map{Line(it.id,it.name,it.priceRupiah!!,cart.getValue(it.id))}
  val total=lines.sumOf{it.price*it.qty}
@@ -49,7 +72,19 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
  if(tab=="Menu"){
  Button(onClick={edit=Menu(UUID.randomUUID().toString(),"",null,false)}){Text("Tambah menu")}
- menus.forEach{m->OutlinedButton(onClick={edit=m}){Text(m.name+" • "+(m.priceRupiah?.let{rp(it)}?:"Atur harga")+" • "+if(m.active)"Aktif" else "Nonaktif")}}
+ OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
+ menus.forEach { menu ->
+  OutlinedButton(onClick = { edit = menu }, modifier = Modifier.fillMaxWidth()) {
+   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    MenuPhoto(menu.photoJpeg, Modifier.size(58.dp))
+    Column(Modifier.weight(1f)) {
+     Text(menu.name)
+     Text((menu.priceRupiah?.let { rp(it) } ?: "Atur harga") + if (menu.active) " • Aktif" else " • Nonaktif")
+    }
+    Text("Edit")
+   }
+  }
+ }
  } else if(tab=="Riwayat"){
   sales.forEach { sale ->
   Text(rp(sale.total) + " • " + sale.method + " • " + java.util.Date(sale.createdAt))
@@ -105,9 +140,89 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  Text(msg)
  }
  }}
- edit?.let{m->var name by remember(m.id){mutableStateOf(m.name)};var price by remember(m.id){mutableStateOf(m.priceRupiah?.toString()?:"")};var active by remember(m.id){mutableStateOf(m.active)};var stock by remember(m.id){mutableStateOf(m.stock?.toString().orEmpty())}
- AlertDialog(onDismissRequest={edit=null},title={Text("Edit menu")},text={Column{OutlinedTextField(name,{name=it},label={Text("Nama")});OutlinedTextField(price,{price=it.filter(Char::isDigit).take(10)},label={Text("Harga Rp")});OutlinedTextField(stock,{stock=it.filter { c -> c in '0'..'9' }.take(8)},label={Text("Stok (kosong jika tidak dilacak)")});Row{Checkbox(active,{active=it});Text("Tersedia")}}},confirmButton={TextButton(enabled=name.isNotBlank()&&(price.isEmpty()&&!active||(price.toLongOrNull()?:0L) in 1L..1000000000L),onClick={scope.launch{try{db.saveMenu(menus.firstOrNull { it.id == m.id }?.let { m },m.copy(name=name.trim(),priceRupiah=price.toLongOrNull(),active=active,stock=stock.toIntOrNull()));cart=cart-m.id;edit=null}catch(e:Exception){msg=e.message ?: "Gagal menyimpan menu"}}}){Text("Simpan")}},dismissButton={TextButton(onClick={edit=null}){Text("Batal")}})
+ edit?.let { original ->
+  MenuEditor(original, onDismiss = { edit = null }) { updated ->
+   db.saveMenu(original.takeIf { it.name.isNotEmpty() }, updated)
+   cart = cart - original.id
+   edit = null
+  }
  }
+}
+
+@Composable
+private fun MenuPhoto(encoded: String?, modifier: Modifier) {
+ val bitmap by produceState<android.graphics.Bitmap?>(null, encoded) {
+  value = null
+  value = withContext(Dispatchers.IO) { decodeMenuPhoto(encoded) }
+ }
+ bitmap?.let {
+  Image(it.asImageBitmap(), contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+ } ?: Box(modifier, contentAlignment = Alignment.Center) { Text("Tanpa foto", style = MaterialTheme.typography.labelSmall) }
+}
+
+@Composable
+private fun MenuEditor(menu: Menu, onDismiss: () -> Unit, onSave: suspend (Menu) -> Unit) {
+ val context = LocalContext.current
+ val scope = rememberCoroutineScope()
+ var name by remember(menu.id) { mutableStateOf(menu.name) }
+ var price by remember(menu.id) { mutableStateOf(menu.priceRupiah?.toString().orEmpty()) }
+ var stock by remember(menu.id) { mutableStateOf(menu.stock?.toString().orEmpty()) }
+ var active by remember(menu.id) { mutableStateOf(menu.active) }
+ var photo by remember(menu.id) { mutableStateOf(menu.photoJpeg) }
+ var busy by remember(menu.id) { mutableStateOf(false) }
+ var error by remember(menu.id) { mutableStateOf("") }
+ val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+  if (uri != null) {
+   busy = true
+   scope.launch {
+    try { photo = withContext(Dispatchers.IO) { readMenuPhoto(context.contentResolver, uri) }; error = "" }
+    catch (failure: CancellationException) { throw failure }
+    catch (_: Exception) { error = "Foto tidak dapat dibaca. Pilih gambar lain." }
+    finally { busy = false }
+   }
+  }
+ }
+ val amount = price.toLongOrNull()
+ val valid = name.isNotBlank() && ((price.isEmpty() && !active) || (amount != null && amount in 1L..1_000_000_000L))
+ AlertDialog(
+  onDismissRequest = { if (!busy) onDismiss() },
+  title = { Text(if (menu.name.isEmpty()) "Tambah menu" else "Edit menu") },
+  text = {
+   Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    MenuPhoto(photo, Modifier.fillMaxWidth().height(130.dp))
+    Row {
+     TextButton(onClick = { picker.launch("image/*") }, enabled = !busy) {
+      Text(if (photo == null) "Pilih foto" else "Ganti foto")
+     }
+     if (photo != null) TextButton(onClick = { photo = null }, enabled = !busy) { Text("Hapus foto") }
+    }
+    OutlinedTextField(name, { name = it.take(100) }, label = { Text("Nama") }, enabled = !busy)
+    OutlinedTextField(price, { price = it.filter { c -> c in '0'..'9' }.take(10) }, label = { Text("Harga Rp") }, enabled = !busy)
+    OutlinedTextField(stock, { stock = it.filter { c -> c in '0'..'9' }.take(8) },
+     label = { Text("Stok (opsional)") }, enabled = !busy)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+     Checkbox(active, { active = it }, enabled = !busy)
+     Text("Menu aktif")
+    }
+    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+   }
+  },
+  confirmButton = {
+   TextButton(enabled = valid && !busy, onClick = {
+    busy = true
+    val updated = menu.copy(name = name.trim(), priceRupiah = amount, active = active,
+     stock = stock.toIntOrNull(), photoJpeg = photo)
+    scope.launch {
+     try { onSave(updated) }
+     catch (failure: CancellationException) { throw failure }
+     catch (failure: Exception) { error = failure.message ?: "Gagal menyimpan menu" }
+     finally { busy = false }
+    }
+   }) { Text("Simpan") }
+  },
+  dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Batal") } }
+ )
 }
 
 private fun receiptItems(sale: Sale): String {

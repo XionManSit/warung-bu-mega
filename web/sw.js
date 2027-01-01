@@ -1,4 +1,4 @@
-const CACHE = 'bu-mega-f04-v1';
+const CACHE = 'bu-mega-catalog-photo-v1';
 const ASSETS = ['./index.html', './app.js', './style.css', './menu.json', './manifest.webmanifest', './icon.svg'];
 const URLS = ASSETS.map(path => new URL(path, self.location.href).href);
 const MENU = new URL('./menu.json', self.location.href).href;

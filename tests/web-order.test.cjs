@@ -22,3 +22,10 @@ test('rejects duplicate IDs, active unpriced entries and oversized quantity', ()
   const item = {...seeded[0], active:true, price:15000};
   assert.throws(() => orderDraft([item], new Map([[item.id, 100]])));
 });
+test('catalog accepts exported JPEG and rejects untrusted image sources', () => {
+  const item = {...seeded[0], photo:'data:image/jpeg;base64,/9j/2Q=='};
+  assert.equal(validateMenu([item])[0].photo, item.photo);
+  for (const photo of ['javascript:alert(1)', 'data:image/svg+xml;base64,PHN2Zz4=', 'https://example.com/photo.jpg']) {
+    assert.throws(() => validateMenu([{...item, photo}]));
+  }
+});

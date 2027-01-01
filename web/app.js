@@ -11,6 +11,8 @@ function validateMenu(value) {
         || seen.has(item.id) || typeof item.name !== 'string' || !item.name.trim()
         || item.name.length > 100 || typeof item.active !== 'boolean'
         || (item.price !== null && (!Number.isInteger(item.price) || item.price < 1 || item.price > 1e9))
+        || (item.photo !== undefined && (typeof item.photo !== 'string'
+            || item.photo.length > 240023 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(item.photo)))
         || (item.active && item.price === null)) throw new Error('Data menu tidak valid');
     seen.add(item.id);
   }
@@ -78,7 +80,21 @@ async function start() {
     menu = validateMenu(await response.json());
     menuElement.replaceChildren(...menu.map(item => {
       const row = document.createElement('li');
-      row.textContent = `${item.name} · ${item.price === null ? 'Tanya harga' : rupiah.format(item.price)}`;
+      const info = document.createElement('div');
+      info.className = 'menu-item-info';
+      if (item.photo) {
+        const image = document.createElement('img');
+        image.src = item.photo;
+        image.alt = '';
+        image.loading = 'lazy';
+        image.width = 80;
+        image.height = 80;
+        info.append(image);
+      }
+      const label = document.createElement('span');
+      label.textContent = `${item.name} · ${item.price === null ? 'Tanya harga' : rupiah.format(item.price)}`;
+      info.append(label);
+      row.append(info);
       if (item.active) row.append(button('Tambah', () => update(item.id, 1)));
       return row;
     }));

@@ -6,13 +6,14 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import org.json.JSONArray
 @Entity(tableName="menu")
-data class Menu(@PrimaryKey val id:String,val name:String,val priceRupiah:Long?,val active:Boolean=false, val stock:Int?=null)
+data class Menu(@PrimaryKey val id:String,val name:String,val priceRupiah:Long?,val active:Boolean=false, val stock:Int?=null, val photoJpeg:String?=null)
 @Entity(tableName="outbox")
 data class Outbox(@PrimaryKey val id:String,val payload:String,val createdAt:Long)
 @Entity(tableName="sales")
 data class Sale(@PrimaryKey val id:String,val createdAt:Long,val total:Long,val method:String,val received:Long,val changeDue:Long,val itemsJson:String, val kitchenStatus:String?=null)
 @Dao interface MenuDao {
  @Query("SELECT * FROM menu ORDER BY name") fun observe():Flow<List<Menu>>
+ @Query("SELECT * FROM menu ORDER BY name") suspend fun all(): List<Menu>
  @Query("SELECT * FROM menu WHERE id=:id") suspend fun get(id:String):Menu?
  @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun save(menu:Menu)
  @Query("UPDATE menu SET stock = stock - :quantity WHERE id = :id AND stock >= :quantity")
@@ -29,12 +30,17 @@ data class Sale(@PrimaryKey val id:String,val createdAt:Long,val total:Long,val 
  @Query("UPDATE sales SET kitchenStatus = :next WHERE id = :id AND kitchenStatus = :expected")
  suspend fun advanceKitchen(id: String, expected: String, next: String): Int
 }
-@Database(entities=[Menu::class,Outbox::class,Sale::class],version=3,exportSchema=false)
+@Database(entities=[Menu::class,Outbox::class,Sale::class],version=4,exportSchema=false)
 abstract class LocalDatabase:RoomDatabase() {
  abstract fun menu():MenuDao
  abstract fun outbox():OutboxDao
  abstract fun sales():SaleDao
  companion object {
+ val MIGRATION_3_4 = object : Migration(3, 4) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+   db.execSQL("ALTER TABLE menu ADD COLUMN photoJpeg TEXT")
+  }
+ }
  val MIGRATION_2_3 = object : Migration(2, 3) {
   override fun migrate(db: SupportSQLiteDatabase) {
    db.execSQL("ALTER TABLE menu ADD COLUMN stock INTEGER")
