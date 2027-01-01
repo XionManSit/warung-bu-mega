@@ -3,7 +3,9 @@ import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,7 +44,7 @@ class MainActivity : ComponentActivity() {
   val transparent = android.graphics.Color.TRANSPARENT
   enableEdgeToEdge(
    statusBarStyle = SystemBarStyle.light(transparent, transparent),
-   navigationBarStyle = SystemBarStyle.light(transparent, 0xFF2B211C.toInt())
+   navigationBarStyle = SystemBarStyle.light(transparent, 0xFF16171A.toInt())
   )
   setContent { MaterialTheme(colorScheme = WarungColors, typography = WarungTypography) { Warung(db) } }
  }
@@ -98,7 +100,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
       msg = ""
       paymentOpen = true
      }
-    } else HorizontalDivider(color = WarmBorder)
+    } else HorizontalDivider(color = LineColor)
     WarungNav(tab, busy) { next ->
      if (tab != next) {
       tab = next
@@ -121,10 +123,10 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
   else -> "Laporan"
  }
  Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
- if (msg.isNotEmpty()) Text(msg, color = Maroon)
+ if (msg.isNotEmpty()) Text(msg, color = Ink)
  if (tab == "Menu") {
   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-   Button(onClick = { edit = Menu(UUID.randomUUID().toString(), "", null, category = categoryFilter?.code) }) { Text("+ Tambah menu") }
+   Button(colors = primaryActionColors(), onClick = { edit = Menu(UUID.randomUUID().toString(), "", null, category = categoryFilter?.code) }) { Text("+ Tambah menu") }
    OutlinedButton(onClick = { connections = !connections }) { Text(if (connections) "Tutup" else "Sinkronisasi") }
   }
  }
@@ -133,8 +135,14 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
  CatalogSync(context, menus, seeded && snapshot != null, showSync)
  if (showSync) OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
  if ((tab == "Menu" || tab == "Kasir") && menus.isNotEmpty()) {
-  OutlinedTextField(search, { search = it }, placeholder = { Text("Cari menu") },
-   singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp))
+  TextField(search, { search = it }, placeholder = { Text("Cari menu") },
+   leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+   singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+   colors = TextFieldDefaults.colors(
+    focusedContainerColor = MutedSurface, unfocusedContainerColor = MutedSurface,
+    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+   ))
  }
  if (tab == "Menu" || tab == "Kasir") {
   CategoryFilters(categoryFilter) { categoryFilter = it }
@@ -157,7 +165,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
     }
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
      StatusLabel(if (menu.active) "Aktif" else "Nonaktif", emphasized = menu.active)
-     Text("Edit", style = MaterialTheme.typography.labelMedium, color = Maroon)
+     Text("Edit", style = MaterialTheme.typography.labelMedium, color = Ink)
     }
    }
   }
@@ -193,7 +201,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
      StatusLabel(if (cooking) "Dimasak" else "Menunggu", emphasized = cooking)
     }
     Text(receiptItems(sale))
-    Button(onClick = {
+    Button(colors = primaryActionColors(), onClick = {
      scope.launch {
       try { db.sales().advanceKitchen(sale.id, status, next) }
       catch (failure: CancellationException) { throw failure }
@@ -211,7 +219,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
   }
   Panel {
    Text("Omzet hari ini", style = MaterialTheme.typography.titleMedium, color = MutedInk)
-   Text("Rp" + amountFormat.format(sum(today)), style = MaterialTheme.typography.headlineSmall, color = Maroon)
+   Text("Rp" + amountFormat.format(sum(today)), style = MaterialTheme.typography.headlineSmall, color = Ink)
    Text("${today.size} transaksi", style = MaterialTheme.typography.bodySmall, color = MutedInk)
   }
   if (today.isNotEmpty()) {
@@ -249,7 +257,7 @@ internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util
    Bowl(Modifier.size(70.dp).align(Alignment.CenterHorizontally))
    Text("Siapkan menu pertama", style = MaterialTheme.typography.titleLarge)
    Text("Pilih menu, isi harga, lalu aktifkan agar bisa dipesan.")
-   Button(onClick = { tab = "Menu"; search = ""; categoryFilter = null }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
+   Button(colors = primaryActionColors(), onClick = { tab = "Menu"; search = ""; categoryFilter = null }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
   }
  } else if (available.isEmpty() && seeded) Text("Tidak ada menu aktif yang cocok.")
  }
@@ -309,11 +317,12 @@ private fun CashierMenuCard(menu: Menu, count: Int, canAdd: Boolean, modifier: M
  OutlinedCard(
   modifier = modifier,
   shape = RoundedCornerShape(18.dp),
-  border = BorderStroke(1.dp, WarmBorder),
+  border = BorderStroke(1.dp, LineColor),
   colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
  ) {
   Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-   MenuPhoto(menu.photoJpeg, Modifier.fillMaxWidth().height(104.dp))
+   MenuPhoto(menu.photoJpeg, Modifier.fillMaxWidth().height(104.dp), placeholderColor =
+       if (menu.displayCategory == MenuCategory.FOOD) SoftTurmeric else MutedSurface)
    Text(menu.name, style = MaterialTheme.typography.titleMedium, minLines = 2, maxLines = 2,
     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -322,10 +331,11 @@ private fun CashierMenuCard(menu: Menu, count: Int, canAdd: Boolean, modifier: M
      Text(rp(requireNotNull(menu.priceRupiah)), color = Ink, fontWeight = FontWeight.Bold)
      menu.stock?.let { Text(if (it == 0) "Habis" else "Stok $it",
       style = MaterialTheme.typography.bodySmall, color = MutedInk) }
-     if (count > 0) Text("$count di keranjang", style = MaterialTheme.typography.bodySmall, color = Maroon)
+     if (count > 0) Text("$count di keranjang", style = MaterialTheme.typography.bodySmall, color = Ink)
     }
-    FilledIconButton(onClick = onAdd, enabled = canAdd, shape = CircleShape) {
-     Icon(androidx.compose.material.icons.Icons.Default.Add, contentDescription = "Tambah ${menu.name}")
+    FilledIconButton(onClick = onAdd, enabled = canAdd, shape = CircleShape,
+     colors = IconButtonDefaults.filledIconButtonColors(containerColor = Turmeric, contentColor = Ink)) {
+     Icon(Icons.Default.Add, contentDescription = "Tambah ${menu.name}")
     }
    }
   }
@@ -333,14 +343,15 @@ private fun CashierMenuCard(menu: Menu, count: Int, canAdd: Boolean, modifier: M
 }
 
 @Composable
-private fun MenuPhoto(encoded: String?, modifier: Modifier) {
+private fun MenuPhoto(encoded: String?, modifier: Modifier,
+ placeholderColor: androidx.compose.ui.graphics.Color = MutedSurface) {
  val bitmap by produceState<android.graphics.Bitmap?>(null, encoded) {
   value = null
   value = withContext(Dispatchers.IO) { decodeMenuPhoto(encoded) }
  }
  bitmap?.let {
   Image(it.asImageBitmap(), contentDescription = null, modifier = modifier.clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
- } ?: Box(modifier.background(WarmTile, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Bowl(Modifier.size(36.dp)) }
+ } ?: Box(modifier.background(placeholderColor, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Bowl(Modifier.size(36.dp)) }
 }
 
 @Composable
@@ -349,9 +360,7 @@ private fun CategoryFilters(selected: MenuCategory?, onSelect: (MenuCategory?) -
   Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
   horizontalArrangement = Arrangement.spacedBy(6.dp)
  ) {
-  val colors = FilterChipDefaults.filterChipColors(
-   selectedContainerColor = Maroon, selectedLabelColor = androidx.compose.ui.graphics.Color.White
-  )
+  val colors = selectionChipColors()
   FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Semua") }, colors = colors)
   MenuCategory.entries.forEach { category ->
    FilterChip(selected = selected == category, onClick = { onSelect(category) },

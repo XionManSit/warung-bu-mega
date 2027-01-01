@@ -90,24 +90,20 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     val margin = 42
     val full = width - 2 * margin
     val ink = Ink.toArgb()
-    val brand = Maroon.toArgb()
+    val accent = Turmeric.toArgb()
     val muted = MutedInk.toArgb()
-    val cream = Ivory.toArgb()
-    val border = WarmBorder.toArgb()
+    val paper = Paper.toArgb()
+    val border = LineColor.toArgb()
     val draw = mutableListOf<(Canvas) -> Unit>()
     val brush = Paint(Paint.ANTI_ALIAS_FLAG)
     var y = 32
 
     fun text(value: String, size: Float, color: Int, bold: Boolean, space: Int,
-             alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, serif: Boolean = false): StaticLayout {
+             alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): StaticLayout {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
-            typeface = when {
-                serif -> Typeface.create(Typeface.SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
-                bold -> Typeface.DEFAULT_BOLD
-                else -> Typeface.DEFAULT
-            }
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
         return StaticLayout.Builder.obtain(value, 0, value.length, paint, space)
             .setAlignment(alignment).setIncludePad(false).build()
@@ -122,8 +118,8 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
         }
     }
 
-    fun center(value: String, size: Float, color: Int, bold: Boolean = false, serif: Boolean = false) {
-        val layout = text(value, size, color, bold, full, Layout.Alignment.ALIGN_CENTER, serif = serif)
+    fun center(value: String, size: Float, color: Int, bold: Boolean = false) {
+        val layout = text(value, size, color, bold, full, Layout.Alignment.ALIGN_CENTER)
         queue(layout, margin, y)
         y += layout.height + 9
     }
@@ -131,7 +127,7 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     fun row(label: String, value: String, total: Boolean = false) {
         val leftWidth = full / 2 - 8
         val left = text(label, if (total) 25f else 21f, if (total) ink else muted, total, leftWidth)
-        val right = text(value, if (total) 34f else 22f, if (total) brand else ink, true,
+        val right = text(value, if (total) 34f else 22f, ink, true,
             full - leftWidth - 16, Layout.Alignment.ALIGN_OPPOSITE)
         val height = maxOf(left.height, right.height)
         queue(left, margin, y + (height - left.height) / 2)
@@ -156,13 +152,13 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     val logoTop = y
     mark.setBounds(logoStart, logoTop, logoStart + logoSize, logoTop + logoSize)
     draw += { canvas ->
-        brush.color = brand
+        brush.color = accent
         canvas.drawRoundRect(logoStart.toFloat(), logoTop.toFloat(), (logoStart + logoSize).toFloat(),
             (logoTop + logoSize).toFloat(), 18f, 18f, brush)
         mark.draw(canvas)
     }
     y += logoSize + 14
-    center("Warung Bu Mega", 35f, ink, bold = true, serif = true)
+    center("Warung Bu Mega", 35f, ink, bold = true)
     center("Jl. Kebalen Wetan No. 79A, Surabaya", 19f, muted)
     y += 12
     row("Struk #${sale.id.take(8).uppercase(Locale.ROOT)}",
@@ -192,7 +188,7 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     row(sale.method, rp(sale.received))
     if (sale.method == "Tunai") row("Kembalian", rp(sale.changeDue))
     y += 12
-    center("Terima kasih sudah mampir!", 21f, brand, bold = true)
+    center("Terima Kasih", 21f, ink, bold = true)
 
     val bitmap = Bitmap.createBitmap(width, y + 26, Bitmap.Config.ARGB_8888)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
@@ -201,7 +197,7 @@ private fun renderReceipt(context: Context, sale: Sale): ReceiptImage {
     val file = File.createTempFile("Struk-${sale.id.take(8)}-", ".png", directory)
     try {
         val canvas = Canvas(bitmap)
-        canvas.drawColor(cream)
+        canvas.drawColor(paper)
         draw.forEach { it(canvas) }
         file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         val preview = if (bitmap.height > 1800) {

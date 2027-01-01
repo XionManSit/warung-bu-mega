@@ -24,26 +24,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Maroon = Color(0xFF703744)
-internal val Gold = Color(0xFFC49A5B)
-internal val WarmBackground = Color(0xFFF8F4EE)
-internal val Ivory = Color(0xFFFFFDFA)
-internal val Ink = Color(0xFF2B211C)
-internal val MutedInk = Color(0xFF66534A)
-internal val WarmBorder = Color(0xFFE8DCD1)
-internal val WarmTile = Color(0xFFF2E7DC)
+internal val Turmeric = Color(0xFFFFC83D)
+internal val SoftTurmeric = Color(0xFFFFF3CF)
+internal val ScreenBackground = Color(0xFFF8F9FA)
+internal val Paper = Color.White
+internal val Ink = Color(0xFF16171A)
+internal val MutedInk = Color(0xFF5D626B)
+internal val LineColor = Color(0xFFE3E4E7)
+internal val MutedSurface = Color(0xFFF4F5F7)
 
 val WarungColors = lightColorScheme(
-    primary = Maroon, onPrimary = Color.White,
-    primaryContainer = Color(0xFFF3E0E3), onPrimaryContainer = Maroon,
-    secondary = MutedInk, secondaryContainer = Color(0xFFF0E1CF), onSecondaryContainer = Ink,
-    tertiary = Color(0xFF74511D), tertiaryContainer = Color(0xFFF5E8D4), onTertiaryContainer = Color(0xFF553B19),
-    background = WarmBackground, onBackground = Ink,
-    surface = Ivory, onSurface = Ink, onSurfaceVariant = MutedInk,
-    surfaceContainerLowest = Ivory, surfaceContainerLow = Ivory,
-    surfaceContainer = Color(0xFFF5EDE5), surfaceContainerHigh = WarmTile,
-    surfaceContainerHighest = WarmBorder,
-    outline = Color(0xFF856E62), outlineVariant = WarmBorder
+    primary = Ink, onPrimary = Paper,
+    primaryContainer = SoftTurmeric, onPrimaryContainer = Ink,
+    secondary = MutedInk, secondaryContainer = MutedSurface, onSecondaryContainer = Ink,
+    tertiary = Color(0xFF705100), tertiaryContainer = SoftTurmeric, onTertiaryContainer = Ink,
+    background = ScreenBackground, onBackground = Ink,
+    surface = Paper, onSurface = Ink, onSurfaceVariant = MutedInk,
+    surfaceContainerLowest = Paper, surfaceContainerLow = Paper,
+    surfaceContainer = MutedSurface, surfaceContainerHigh = Color(0xFFEBEDF0),
+    surfaceContainerHighest = LineColor,
+    outline = Color(0xFF737984), outlineVariant = LineColor
+)
+
+@Composable
+internal fun primaryActionColors() =
+    ButtonDefaults.buttonColors(containerColor = Turmeric, contentColor = Ink)
+
+@Composable
+internal fun selectionChipColors() = FilterChipDefaults.filterChipColors(
+    containerColor = MutedSurface, labelColor = Ink,
+    selectedContainerColor = Ink, selectedLabelColor = Paper
 )
 
 private val baseTypography = Typography()
@@ -58,7 +68,7 @@ val WarungTypography = Typography(
 )
 
 @Composable
-fun Bowl(modifier: Modifier, tint: Color = Maroon) {
+fun Bowl(modifier: Modifier, tint: Color = Ink) {
     Canvas(modifier) {
         val d = size.minDimension
         val x = (size.width - d) / 2
@@ -75,34 +85,39 @@ fun Bowl(modifier: Modifier, tint: Color = Maroon) {
 
 @Composable
 fun WarungHeader() {
-    Column(Modifier.fillMaxWidth().background(Ivory).statusBarsPadding()) {
+    Column(Modifier.fillMaxWidth().background(Paper).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Image(painterResource(R.drawable.warung_mark), null, Modifier.size(42.dp))
-            Text("Warung Bu Mega", color = Ink, fontFamily = FontFamily.Serif,
-                fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Image(painterResource(R.drawable.warung_mark), null,
+                Modifier.size(38.dp).background(Turmeric, RoundedCornerShape(11.dp)))
+            Text("Warung Bu Mega", color = Ink, fontFamily = FontFamily.SansSerif,
+                fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
-        HorizontalDivider(color = WarmBorder)
+        HorizontalDivider(color = LineColor)
     }
 }
 
 @Composable
 internal fun CartBar(quantity: Int, total: Long, busy: Boolean, onPay: () -> Unit) {
-    Surface(color = Ivory, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Paper, modifier = Modifier.fillMaxWidth()) {
         Column {
-            HorizontalDivider(color = WarmBorder)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("$quantity item", style = MaterialTheme.typography.labelMedium, color = MutedInk)
-                    Text(rp(total), style = MaterialTheme.typography.titleLarge, color = Ink)
+            Surface(color = Ink, contentColor = Paper, shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$quantity item", style = MaterialTheme.typography.labelMedium, color = Color(0xFFD6D7DA))
+                        Text(rp(total), style = MaterialTheme.typography.titleLarge)
+                    }
+                    Button(onClick = onPay, enabled = !busy, colors = primaryActionColors(),
+                        shape = RoundedCornerShape(13.dp)) { Text("Bayar") }
                 }
-                Button(onClick = onPay, enabled = !busy) { Text("Bayar") }
             }
+            HorizontalDivider(color = LineColor)
         }
     }
 }
@@ -112,14 +127,14 @@ fun WarungNav(tab: String, busy: Boolean, onSelect: (String) -> Unit) {
     val destinations = listOf("Kasir" to Icons.Default.ShoppingCart, "Menu" to Icons.AutoMirrored.Filled.List,
         "Dapur" to Icons.Default.Notifications, "Riwayat" to Icons.Default.DateRange,
         "Laporan" to Icons.Default.Info)
-    NavigationBar(containerColor = Ivory, contentColor = Ink) {
+    NavigationBar(containerColor = Paper, contentColor = Ink) {
         destinations.forEach { (name, image) ->
             NavigationBarItem(selected = tab == name, enabled = !busy,
                 onClick = { onSelect(name) }, icon = { Icon(image, contentDescription = null) },
                 label = { Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = Maroon,
-                    selectedTextColor = Maroon, unselectedIconColor = MutedInk,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = Ink,
+                    selectedTextColor = Ink, unselectedIconColor = MutedInk,
                     unselectedTextColor = MutedInk
                 ))
         }
@@ -128,8 +143,8 @@ fun WarungNav(tab: String, busy: Boolean, onSelect: (String) -> Unit) {
 
 @Composable
 fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(18.dp), color = Ivory, modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, WarmBorder)) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Paper, modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, LineColor)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
@@ -137,8 +152,8 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun StatusLabel(label: String, emphasized: Boolean = false) {
     Surface(
-        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer else WarmTile,
-        contentColor = if (emphasized) Maroon else MutedInk,
+        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer else MutedSurface,
+        contentColor = if (emphasized) Ink else MutedInk,
         shape = RoundedCornerShape(8.dp)
     ) {
         Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
