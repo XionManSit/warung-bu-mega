@@ -72,6 +72,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   }
  }
  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ FirebaseMenu(context, menus, seeded && snapshot != null, tab == "Menu")
  CatalogSync(context, menus, seeded && snapshot != null, tab == "Menu")
  if(tab=="Menu"){
  Button(onClick={edit=Menu(UUID.randomUUID().toString(),"",null,false)}){Text("Tambah menu")}

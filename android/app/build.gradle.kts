@@ -8,6 +8,8 @@ android {
  kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+ implementation("com.google.firebase:firebase-auth:23.2.0")
+ implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
  testImplementation("junit:junit:4.13.2")
  implementation("androidx.activity:activity-compose:1.10.0")
  implementation(platform("androidx.compose:compose-bom:2024.12.01"))

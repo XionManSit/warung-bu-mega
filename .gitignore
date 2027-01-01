@@ -10,3 +10,5 @@ node_modules/
 backend/.catalog/
 
 data-local/
+
+**/google-services.json
