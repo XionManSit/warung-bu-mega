@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.ref != 'refs/heads/smart-food-f03' || vars.WARUNG_RELEASE_ENABLED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

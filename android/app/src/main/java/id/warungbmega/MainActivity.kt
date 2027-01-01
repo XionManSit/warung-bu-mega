@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
-import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,7 +38,7 @@ class MainActivity : ComponentActivity() {
  }}
 }
 private val initial=listOf("Nasi Kare Sapi","Lontong Kare Sapi","Nasi Kare Kambing","Lontong Kare Kambing","Es Teh","Teh Anget","Es Jeruk Peras","Jeruk Anget")
-private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.Locale("id","ID")).format(n)
+internal fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.Locale("id","ID")).format(n)
 @Composable fun Warung(db:LocalDatabase){
  val snapshot by remember(db) { db.menu().observe() }.collectAsState(initial = null)
  val menus = snapshot.orEmpty()
@@ -54,6 +53,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  var msg by remember { mutableStateOf("") }
  var busy by remember { mutableStateOf(false) }
  var edit by remember { mutableStateOf<Menu?>(null) }
+ var selectedReceipt by remember { mutableStateOf<Sale?>(null) }
  val exportCatalog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
   if (uri != null) scope.launch {
    try {
@@ -143,13 +143,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   sales.forEach { sale ->
   Panel {
   Text(rp(sale.total) + " • " + sale.method + " • " + java.util.Date(sale.createdAt))
-  Text(receipt(sale))
-  TextButton(onClick = {
-   context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-    type = "text/plain"
-    putExtra(Intent.EXTRA_TEXT, receipt(sale))
-   }, "Bagikan struk"))
-  }) { Text("Bagikan struk") }
+  OutlinedButton(onClick = { selectedReceipt = sale }) { Text("Lihat struk") }
   }
  }
  } else if (tab == "Dapur") {
@@ -215,12 +209,20 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  lines.forEach{l->Row{Text(l.name+" × "+l.qty,Modifier.weight(1f));TextButton(enabled=!busy,onClick={cart=if(l.qty==1)cart-l.id else cart+(l.id to l.qty-1)}){Text("−")}}}
  Text("Total "+rp(total),style=MaterialTheme.typography.headlineSmall)
  Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)){listOf("Tunai","QRIS","Transfer").forEach{m->FilterChip(selected=method==m,onClick={method=m},label={Text(m)},enabled=!busy)}}
- if(method=="Tunai"){OutlinedTextField(cash,{cash=it.filter(Char::isDigit).take(15)},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),label={Text("Uang diterima")},enabled=!busy);Text("Kembalian "+rp(((cash.toLongOrNull()?:0)-total).coerceAtLeast(0)))}
+ if (method == "Tunai") {
+  OutlinedTextField(
+   cash, { cash = it.filter { digit -> digit in '0'..'9' }.take(15) },
+   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+   visualTransformation = RupiahInput, label = { Text("Uang diterima") },
+   prefix = { Text("Rp ") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth()
+  )
+  Text("Kembalian " + rp(((cash.toLongOrNull() ?: 0) - total).coerceAtLeast(0)))
+ }
  else Text("Pastikan pembayaran sudah diterima sebelum menyimpan.")
  Button(modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=!busy&&lines.isNotEmpty()&&lines.size==cart.size&&(method!="Tunai"||(cash.toLongOrNull()?:0)>=total),onClick={
  busy=true
  val snapshot=cart.toMap();val prices=lines.associate{it.id to it.price};val paymentMethod=method;val paid=cash.toLongOrNull()?:0
- scope.launch{try{val sale=db.checkout(UUID.randomUUID().toString(),snapshot,prices,paymentMethod,paid);cart=emptyMap();cash="";msg="Transaksi tersimpan: "+rp(sale.total)}catch(e:Exception){msg="Gagal menyimpan: "+(e.message?:"Kesalahan database")}finally{busy=false}}
+ scope.launch{try{val sale=db.checkout(UUID.randomUUID().toString(),snapshot,prices,paymentMethod,paid);cart=emptyMap();cash="";msg="Transaksi tersimpan: "+rp(sale.total);selectedReceipt=sale}catch(e:Exception){msg="Gagal menyimpan: "+(e.message?:"Kesalahan database")}finally{busy=false}}
  }){Text("Konfirmasi pembayaran")}
  TextButton(enabled=!busy,onClick={cart=emptyMap();cash=""}){Text("Kosongkan pesanan")}
  }
@@ -228,6 +230,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  }
  }
  }
+ selectedReceipt?.let { sale -> ReceiptDialog(sale) { selectedReceipt = null } }
  edit?.let { original ->
   MenuEditor(original, onDismiss = { edit = null }) { updated ->
    db.saveMenu(original.takeIf { it.name.isNotEmpty() }, updated)
@@ -379,13 +382,3 @@ private fun receiptItems(sale: Sale): String {
   "${item.getString("name")} × ${item.getInt("qty")} • ${rp(item.getLong("price"))}/porsi"
  }
 }
-
-private fun receipt(sale: Sale): String = listOf(
- "Warung Bu Mega",
- "Struk ${sale.id}",
- java.text.DateFormat.getDateTimeInstance().format(java.util.Date(sale.createdAt)),
- receiptItems(sale),
- "Total ${rp(sale.total)} • ${sale.method}",
- "Diterima ${rp(sale.received)}",
- "Kembalian ${rp(sale.changeDue)}",
-).joinToString("\n")
