@@ -6,3 +6,9 @@
 - F04 katalog PWA, cache offline, dan draf WhatsApp tersedia. Tes logika pesanan dan Chromium mobile offline/reconnect lulus dengan data sintetis. Harga dan logo resmi belum tersedia. Order backend masih tertunda.
 - F05 Auth, RLS operasional, dan sinkronisasi live belum diimplementasikan. Kontrak integrasi ada di docs/F05-SYNC-CONTRACT.md. Supabase masih usulan dan belum diprovisikan.
 - F06 backup source dengan SHA-256 dan APK debug kandidat tersedia. Uji upgrade dan perangkat nyata masih terbuka. Tidak ada merge, deploy, atau rilis.
+
+## Editor menu dan foto
+- Android: tambah/edit/nonaktifkan menu, pilih/ganti/hapus foto galeri, dan ekspor katalog. Perubahan skema menambah kolom foto nullable. Struk lama tetap bersumber dari snapshot.
+- PWA: foto JPEG dari ekspor, termasuk saat offline setelah katalog tersimpan. Impor lokal memeriksa skema dan mempertahankan katalog lama bila berkas ditolak.
+- PASS: tes foto/validasi katalog, impor ekspor, fixture SQLite untuk kolom foto, dan Chromium mobile dengan decode foto, reload offline serta reconnect. Android workflow [53083595779](https://github.com/XionManSit/warung-bu-mega/actions/runs/53083595779) lulus build APK debug dan tes unit.
+- NOT RUN: galeri, pemasangan dan upgrade pada HP fisik. Sinkronisasi otomatis dan deploy belum tersedia. Alur ekspor terdokumentasi di docs/EDITOR-MENU.md.
