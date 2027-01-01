@@ -14,6 +14,7 @@ dependencies {
  implementation("androidx.activity:activity-compose:1.10.0")
  implementation(platform("androidx.compose:compose-bom:2024.12.01"))
  implementation("androidx.compose.material3:material3")
+ implementation("androidx.compose.material:material-icons-core")
  implementation("androidx.room:room-runtime:2.6.1")
  implementation("androidx.room:room-ktx:2.6.1")
  ksp("androidx.room:room-compiler:2.6.1")
