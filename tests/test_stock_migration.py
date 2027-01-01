@@ -37,6 +37,15 @@ class InventoryMigrationTest(unittest.TestCase):
                          ('fixture', 15000))
         self.assertEqual(self.db.execute('SELECT itemsJson FROM sales').fetchone()[0], '[]')
 
+    def test_category_is_optional_for_existing_menu_and_preserves_other_fields(self):
+        self.db.execute("UPDATE menu SET category = ?, stock = ?, photoJpeg = ? WHERE id = 'm'",
+                        ('extra', 5, 'fixture'))
+        self.assertEqual(self.db.execute(
+            'SELECT category, name, priceRupiah, active, stock, photoJpeg FROM menu').fetchone(),
+            ('extra', 'Kare', 15000, 1, 5, 'fixture'))
+        self.db.execute("INSERT INTO menu(id, name, active) VALUES ('legacy', 'Teh Anget', 1)")
+        self.assertIsNone(self.db.execute("SELECT category FROM menu WHERE id = 'legacy'").fetchone()[0])
+
     def test_deduction_guard_and_rollback(self):
         sql = re.search(r'@Query\("(UPDATE menu SET stock[^"]+)"\)', SOURCE)[1]
         with self.db:

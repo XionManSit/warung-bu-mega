@@ -32,7 +32,7 @@ import androidx.room.Room
 import kotlinx.coroutines.launch
 import java.util.UUID
 class MainActivity : ComponentActivity() {
- private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3, LocalDatabase.MIGRATION_3_4).build() }
+ private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3, LocalDatabase.MIGRATION_3_4, LocalDatabase.MIGRATION_4_5).build() }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent {
  MaterialTheme(colorScheme = WarungColors, typography = WarungTypography) { Warung(db) }
  }}
@@ -72,6 +72,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  val total=lines.sumOf{it.price*it.qty}
  var connections by remember { mutableStateOf(false) }
  var search by remember { mutableStateOf("") }
+ var categoryFilter by remember { mutableStateOf<MenuCategory?>(null) }
  val scroll = rememberScrollState()
  Scaffold(
   containerColor = MaterialTheme.colorScheme.background,
@@ -79,6 +80,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   bottomBar = { WarungNav(tab, busy) { next ->
    tab = next
    search = ""
+   categoryFilter = null
    msg = ""
    scope.launch { scroll.scrollTo(0) }
   } }
@@ -96,7 +98,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  if (msg.isNotEmpty()) Text(msg, color = Forest)
  if (tab == "Menu") {
   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-   Button(onClick = { edit = Menu(UUID.randomUUID().toString(), "", null, false) }) { Text("+ Tambah menu") }
+   Button(onClick = { edit = Menu(UUID.randomUUID().toString(), "", null, category = categoryFilter?.code) }) { Text("+ Tambah menu") }
    OutlinedButton(onClick = { connections = !connections }) { Text(if (connections) "Tutup" else "Sinkronisasi") }
   }
  }
@@ -105,10 +107,16 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  CatalogSync(context, menus, seeded && snapshot != null, showSync)
  if (showSync) OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
  if ((tab == "Menu" || tab == "Kasir") && menus.isNotEmpty()) {
-  OutlinedTextField(search, { search = it }, placeholder = { Text("Cari makanan atau minuman") },
+  OutlinedTextField(search, { search = it }, placeholder = { Text("Cari menu") },
    singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp))
  }
- val matches = menus.filter { it.name.contains(search.trim(), ignoreCase = true) }
+ if (tab == "Menu" || tab == "Kasir") {
+  CategoryFilters(categoryFilter) { categoryFilter = it }
+ }
+ val matches = menus.filter { menu ->
+  (categoryFilter == null || menu.displayCategory == categoryFilter) &&
+   menu.name.contains(search.trim(), ignoreCase = true)
+ }
  if (tab == "Menu") {
  if (matches.isEmpty()) Text("Tidak ada menu yang cocok.")
  matches.forEach { menu ->
@@ -117,6 +125,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
     MenuPhoto(menu.photoJpeg, Modifier.size(58.dp))
     Column(Modifier.weight(1f)) {
      Text(menu.name, fontWeight = FontWeight.Bold)
+     Text(menu.displayCategory.label, style = MaterialTheme.typography.bodySmall)
      Text((menu.priceRupiah?.let { rp(it) } ?: "Atur harga") + if (menu.active) " • Aktif" else " • Nonaktif")
     }
     Text("Edit", color = Forest, fontWeight = FontWeight.Bold)
@@ -190,7 +199,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
    Bowl(Modifier.size(70.dp).align(Alignment.CenterHorizontally))
    Text("Siapkan menu pertama", style = MaterialTheme.typography.titleLarge)
    Text("Pilih menu, isi harga, lalu aktifkan agar bisa dipesan.")
-   Button(onClick = { tab = "Menu"; search = "" }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
+   Button(onClick = { tab = "Menu"; search = ""; categoryFilter = null }, modifier = Modifier.fillMaxWidth()) { Text("Kelola menu") }
   }
  } else if (matches.none { it.active } && seeded) Text("Tidak ada menu aktif yang cocok.")
  if (lines.isNotEmpty()) {
@@ -233,6 +242,20 @@ private fun MenuPhoto(encoded: String?, modifier: Modifier) {
 }
 
 @Composable
+private fun CategoryFilters(selected: MenuCategory?, onSelect: (MenuCategory?) -> Unit) {
+ Row(
+  Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+  horizontalArrangement = Arrangement.spacedBy(6.dp)
+ ) {
+  FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("Semua") })
+  MenuCategory.entries.forEach { category ->
+   FilterChip(selected = selected == category, onClick = { onSelect(category) },
+    label = { Text(category.label) })
+  }
+ }
+}
+
+@Composable
 private fun MenuEditor(menu: Menu, onDismiss: () -> Unit, onSave: suspend (Menu) -> Unit) {
  val context = LocalContext.current
  val scope = rememberCoroutineScope()
@@ -240,6 +263,8 @@ private fun MenuEditor(menu: Menu, onDismiss: () -> Unit, onSave: suspend (Menu)
  var price by remember(menu.id) { mutableStateOf(menu.priceRupiah?.toString().orEmpty()) }
  var stock by remember(menu.id) { mutableStateOf(menu.stock?.toString().orEmpty()) }
  var active by remember(menu.id) { mutableStateOf(menu.active) }
+ var category by remember(menu.id) { mutableStateOf(menu.displayCategory) }
+ var categoryPickerOpen by remember(menu.id) { mutableStateOf(false) }
  var photo by remember(menu.id) { mutableStateOf(menu.photoJpeg) }
  var busy by remember(menu.id) { mutableStateOf(false) }
  var error by remember(menu.id) { mutableStateOf("") }
@@ -269,6 +294,21 @@ private fun MenuEditor(menu: Menu, onDismiss: () -> Unit, onSave: suspend (Menu)
     }
     OutlinedTextField(name, { name = it.take(100) }, label = { Text("Nama") },
      enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Box(Modifier.fillMaxWidth()) {
+     OutlinedButton(
+      onClick = { categoryPickerOpen = true },
+      enabled = !busy,
+      modifier = Modifier.fillMaxWidth()
+     ) { Text("Kategori · ${category.label}") }
+     DropdownMenu(expanded = categoryPickerOpen, onDismissRequest = { categoryPickerOpen = false }) {
+      MenuCategory.entries.forEach { option ->
+       DropdownMenuItem(text = { Text(option.label) }, onClick = {
+        category = option
+        categoryPickerOpen = false
+       })
+      }
+     }
+    }
     OutlinedTextField(price, { price = it.filter { c -> c in '0'..'9' }.take(10) },
      label = { Text("Harga") }, prefix = { Text("Rp ") }, enabled = !busy, singleLine = true,
      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -290,7 +330,7 @@ private fun MenuEditor(menu: Menu, onDismiss: () -> Unit, onSave: suspend (Menu)
    TextButton(enabled = valid && !busy, onClick = {
     busy = true
     val updated = menu.copy(name = name.trim(), priceRupiah = amount, active = active,
-     stock = stock.toIntOrNull(), photoJpeg = photo)
+     stock = stock.toIntOrNull(), photoJpeg = photo, category = category.code)
     scope.launch {
      try { onSave(updated) }
      catch (failure: CancellationException) { throw failure }

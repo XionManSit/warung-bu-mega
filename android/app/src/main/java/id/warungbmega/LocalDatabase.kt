@@ -6,7 +6,15 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import org.json.JSONArray
 @Entity(tableName="menu")
-data class Menu(@PrimaryKey val id:String,val name:String,val priceRupiah:Long?,val active:Boolean=false, val stock:Int?=null, val photoJpeg:String?=null)
+data class Menu(
+ @PrimaryKey val id: String,
+ val name: String,
+ val priceRupiah: Long?,
+ val active: Boolean = false,
+ val stock: Int? = null,
+ val photoJpeg: String? = null,
+ val category: String? = null
+)
 @Entity(tableName="outbox")
 data class Outbox(@PrimaryKey val id:String,val payload:String,val createdAt:Long)
 @Entity(tableName="sales")
@@ -30,12 +38,17 @@ data class Sale(@PrimaryKey val id:String,val createdAt:Long,val total:Long,val 
  @Query("UPDATE sales SET kitchenStatus = :next WHERE id = :id AND kitchenStatus = :expected")
  suspend fun advanceKitchen(id: String, expected: String, next: String): Int
 }
-@Database(entities=[Menu::class,Outbox::class,Sale::class],version=4,exportSchema=false)
+@Database(entities=[Menu::class,Outbox::class,Sale::class],version=5,exportSchema=false)
 abstract class LocalDatabase:RoomDatabase() {
  abstract fun menu():MenuDao
  abstract fun outbox():OutboxDao
  abstract fun sales():SaleDao
  companion object {
+ val MIGRATION_4_5 = object : Migration(4, 5) {
+  override fun migrate(db: SupportSQLiteDatabase) {
+   db.execSQL("ALTER TABLE menu ADD COLUMN category TEXT")
+  }
+ }
  val MIGRATION_3_4 = object : Migration(3, 4) {
   override fun migrate(db: SupportSQLiteDatabase) {
    db.execSQL("ALTER TABLE menu ADD COLUMN photoJpeg TEXT")
