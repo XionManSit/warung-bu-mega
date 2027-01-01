@@ -1,3 +1,2 @@
-# Status — 2027-01-01
-Repository private main, akses baca/tulis terverifikasi. MASTER-PROMPT, AGENTS dan TASKS berhasil ditulis. Logo tersedia dalam paket lokal, belum diunggah. Implementasi Android/PWA/backend, pengujian, build dan deploy belum dilakukan.
-Next: F01 bootstrap struktur proyek; F02 kasir offline.
+# Status F01 — 2027-01-01
+15 bootstrap files committed on smart-food-f01; Gradle config, Room schema, PWA shell/service worker and SQL read back. Code scaffold only; build, browser offline and SQL migration tests NOT RUN. Approved logo not uploaded; placeholder icon. No merge/deploy/release. No paid service used. Backup ZIP/SHA256 pending. Next: verify F01 then F02 offline cashier.
