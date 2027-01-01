@@ -13,7 +13,14 @@ test -s "$keystore" && test -s "$certificate" || {
     exit 1
 }
 gh auth status --hostname github.com
-# The owner sets this GitHub environment to allow only the smart-food-f03 branch.
+# Create the constrained environment if it does not already exist.
+if ! gh api "repos/$repository/environments/$environment" --silent 2>/dev/null; then
+    gh api --method PUT "repos/$repository/environments/$environment" --input - --silent <<'JSON'
+{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+JSON
+    gh api --method POST "repos/$repository/environments/$environment/deployment-branch-policies" \
+        -f name=smart-food-f03 -f type=branch --silent
+fi
 gh api "repos/$repository/environments/$environment" \
     --jq '.deployment_branch_policy.custom_branch_policies' | grep -qx true
 rules="$(gh api "repos/$repository/environments/$environment/deployment-branch-policies" \
@@ -38,4 +45,5 @@ sha256sum "$certificate" | cut -d ' ' -f 1 | gh variable set WARUNG_CERT_SHA256 
 base64 < "$keystore" | tr -d '\n' | gh secret set WARUNG_KEYSTORE_B64 -R "$repository" -e "$environment"
 printf '%s' "$password" | gh secret set WARUNG_KEYSTORE_PASSWORD -R "$repository" -e "$environment"
 unset password
-echo "Kunci sudah tersimpan sebagai environment secrets. Jalankan workflow hanya setelah draf privat disetujui."
+printf 'true' | gh variable set WARUNG_RELEASE_ENABLED -R "$repository"
+echo "Signing otomatis aktif. APK bertanda tangan berikutnya hanya disimpan pada draf GitHub yang belum dipublikasikan."
