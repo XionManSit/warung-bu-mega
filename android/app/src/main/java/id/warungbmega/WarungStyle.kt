@@ -22,17 +22,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Forest = Color(0xFF124C3B)
-val Gold = Color(0xFFF6CB74)
-val Cream = Color(0xFFFAF7EF)
+val Forest = Color(0xFF103F32)
+val Gold = Color(0xFFF1CE82)
+val Cream = Color(0xFFF6F4EE)
 val WarungColors = lightColorScheme(
     primary = Forest, onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDEEE3), onPrimaryContainer = Forest,
-    secondary = Color(0xFF785119), secondaryContainer = Color(0xFFFCE8B9),
-    onSecondaryContainer = Color(0xFF52360D), background = Cream,
-    surface = Cream, surfaceContainer = Color.White, surfaceContainerLow = Color.White,
-    onSurface = Color(0xFF193E32), onSurfaceVariant = Color(0xFF506159),
-    outlineVariant = Color(0xFFE2E1D6)
+    primaryContainer = Color(0xFFE0EFE7), onPrimaryContainer = Color(0xFF0C3328),
+    secondary = Color(0xFF684A16), secondaryContainer = Color(0xFFF6E3B5),
+    onSecondaryContainer = Color(0xFF422E0D), background = Cream,
+    onBackground = Color(0xFF18241F),
+    surface = Color.White, surfaceContainer = Color(0xFFEEEBE2),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainerHigh = Color(0xFFF7F5EF), surfaceContainerHighest = Color(0xFFECE8DD),
+    onSurface = Color(0xFF18241F), onSurfaceVariant = Color(0xFF46554D),
+    outline = Color(0xFF657269), outlineVariant = Color(0xFFD7DBD2)
+)
+
+private val baseTypography = Typography()
+val WarungTypography = Typography(
+    headlineSmall = baseTypography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
+    titleLarge = baseTypography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
+    titleMedium = baseTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    bodyLarge = baseTypography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium),
+    bodyMedium = baseTypography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium),
+    bodySmall = baseTypography.bodySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium),
+    labelLarge = baseTypography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
 )
 
 @Composable
@@ -53,14 +67,14 @@ fun Bowl(modifier: Modifier, tint: Color = Forest) {
 
 @Composable
 fun WarungHeader() {
-    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Forest, Color(0xFF24654C))))
+    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF092C23), Forest)))
         .statusBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Bowl(Modifier.size(44.dp).background(Gold, CircleShape).padding(6.dp))
         Column {
             Text("Warung Bu Mega", fontFamily = FontFamily.Serif, fontSize = 24.sp,
                 fontWeight = FontWeight.Bold, color = Color.White)
-            Text("KASIR  •  KARE SAPI & KAMBING", color = Gold, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("KASIR  •  KARE SAPI & KAMBING", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
         }
     }
 }
@@ -74,7 +88,7 @@ fun WarungNav(tab: String, busy: Boolean, onSelect: (String) -> Unit) {
         destinations.forEach { (name, image) ->
             NavigationBarItem(selected = tab == name, enabled = !busy,
                 onClick = { onSelect(name) }, icon = { Icon(image, contentDescription = null) },
-                label = { Text(name, fontSize = 11.sp, maxLines = 1) })
+                label = { Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) })
         }
     }
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
+import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 private const val PROJECT = "bumega-230d6"
@@ -50,8 +51,9 @@ private fun ownerAuth(context: Context, options: FirebaseOptions): FirebaseAuth 
 
 private class RevisionConflict : Exception()
 private class AccessDenied : Exception()
+private class CatalogRejected : Exception()
 
-private fun sendCatalog(context: Context, token: String, body: ByteArray) {
+private fun sendCatalog(context: Context, token: String, body: ByteArray, digest: String) {
     val prefs = context.getSharedPreferences("firebase-menu", Context.MODE_PRIVATE)
     val revision = prefs.getString("etag", null)
     val connection = URL("$DATABASE/catalog.json?auth=$token").openConnection() as HttpsURLConnection
@@ -69,8 +71,9 @@ private fun sendCatalog(context: Context, token: String, body: ByteArray) {
         when (connection.responseCode) {
             200, 204 -> {
                 val tag = requireNotNull(connection.getHeaderField("ETag"))
-                prefs.edit().putString("etag", tag).apply()
+                prefs.edit().putString("etag", tag).putString("catalogDigest", digest).apply()
             }
+            400, 413 -> throw CatalogRejected()
             401, 403 -> throw AccessDenied()
             412 -> throw RevisionConflict()
             else -> error("Pengiriman gagal")
@@ -81,7 +84,7 @@ private fun sendCatalog(context: Context, token: String, body: ByteArray) {
 }
 
 @Composable
-fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: Boolean) {
+fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: Boolean, showSummary: Boolean) {
     val prefs = remember { context.getSharedPreferences("firebase-menu", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     val lock = remember { Mutex() }
@@ -91,7 +94,14 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var signedIn by remember { mutableStateOf(auth?.currentUser != null) }
-    var syncing by remember { mutableStateOf(false) }
+    var syncing by remember {
+        mutableStateOf(prefs.getBoolean("autoCatalogSync", prefs.contains("etag")))
+    }
+    fun setAutoSync(enabled: Boolean) {
+        syncing = enabled
+        prefs.edit().putBoolean("autoCatalogSync", enabled).apply()
+    }
+    var showAccount by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var retry by remember { mutableStateOf(0) }
@@ -118,8 +128,8 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
             catch (_: Exception) { message = "Pilih google-services.json milik Bu Mega." }
         }
     }
-    LaunchedEffect(syncing, loaded, menus, retry) {
-        if (!syncing || !loaded) return@LaunchedEffect
+    LaunchedEffect(syncing, signedIn, loaded, menus, retry) {
+        if (!syncing || !signedIn || !loaded) return@LaunchedEffect
         delay(750)
         val body = withContext(Dispatchers.Default) {
             runCatching {
@@ -131,22 +141,37 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
             message = "Periksa nama, jumlah menu, atau ukuran foto (maksimal 8 MB per katalog)."
             return@LaunchedEffect
         }
+        val digest = withContext(Dispatchers.Default) {
+            android.util.Base64.encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(body), android.util.Base64.NO_WRAP
+            )
+        }
         for (attempt in 0..3) {
-            message = "Mengirim ke Firebase…"
+            message = "Mengirim katalog…"
             try {
                 val user = requireNotNull(auth?.currentUser)
-                val token = requireNotNull(user.getIdToken(attempt == 0).await().token)
-                withContext(Dispatchers.IO) { lock.withLock { sendCatalog(context, token, body) } }
+                val token = requireNotNull(user.getIdToken(false).await().token)
+                withContext(Dispatchers.IO) {
+                    lock.withLock {
+                        if (prefs.getString("catalogDigest", null) != digest) {
+                            // Finish recording the ETag before a newer snapshot can send.
+                            withContext(NonCancellable) { sendCatalog(context, token, body, digest) }
+                        }
+                    }
+                }
                 message = "Katalog tersinkron ke Firebase."
                 return@LaunchedEffect
             } catch (e: CancellationException) { throw e }
             catch (_: RevisionConflict) {
-                message = "Versi katalog berbeda. Pengiriman dihentikan agar data tidak tertimpa."
-                syncing = false
+                message = "Versi katalog berbeda. Sinkronisasi dijeda agar data tidak tertimpa."
+                setAutoSync(false)
                 return@LaunchedEffect
             } catch (_: AccessDenied) {
-                message = "Akses tulis ditolak. Cocokkan UID akun di atas dengan settings/ownerUid (String) di Realtime Database, lalu periksa Rules untuk catalog."
-                syncing = false
+                message = "Akses tulis ditolak. Periksa UID pemilik dan Rules Firebase."
+                setAutoSync(false)
+                return@LaunchedEffect
+            } catch (_: CatalogRejected) {
+                message = "Firebase menolak data katalog. Periksa harga, nama, dan foto menu."
                 return@LaunchedEffect
             } catch (_: Exception) {
                 message = "Belum terkirim. Data tetap tersimpan di HP."
@@ -154,10 +179,18 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
             }
         }
     }
-    if (!visible) return
+    if (!visible) {
+        if (showSummary && signedIn) {
+            Text(
+                message.ifBlank { if (syncing) "Sinkron otomatis aktif" else "Sinkron otomatis dijeda" },
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        return
+    }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Firebase Bu Mega", style = MaterialTheme.typography.titleMedium)
+            Text("Katalog Firebase", style = MaterialTheme.typography.titleMedium)
             when {
                 auth == null -> Button(onClick = { picker.launch(arrayOf("*/*")) }) {
                     Text("Impor google-services.json")
@@ -180,27 +213,42 @@ fun FirebaseMenu(context: Context, menus: List<Menu>, loaded: Boolean, visible: 
                     }) { Text("Masuk") }
                 }
                 else -> {
-                    val user = auth?.currentUser
-                    user?.let { account ->
-                        Text(account.email.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                        Text("UID akun aktif", style = MaterialTheme.typography.labelMedium)
-                        Text(account.uid, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Sinkron otomatis", style = MaterialTheme.typography.titleSmall)
+                            Text("Perubahan menu dikirim saat aplikasi berjalan.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = syncing, onCheckedChange = { enabled ->
+                            setAutoSync(enabled)
+                            message = if (enabled) "" else "Sinkron otomatis dijeda."
+                        })
+                    }
+                    if (syncing && message.startsWith("Belum terkirim")) {
+                        TextButton(enabled = loaded, onClick = { retry++ }) { Text("Coba lagi") }
+                    }
+                    TextButton(onClick = { showAccount = !showAccount }) {
+                        Text(if (showAccount) "Tutup akun" else "Kelola akun")
+                    }
+                    if (showAccount) {
+                        auth?.currentUser?.let { account ->
+                            Text(account.email.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                            Text(account.uid, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("UID Bu Mega", account.uid))
+                                android.widget.Toast.makeText(context, "UID disalin", android.widget.Toast.LENGTH_SHORT).show()
+                            }) { Text("Salin UID") }
+                        }
                         TextButton(onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("UID Bu Mega", account.uid))
-                            android.widget.Toast.makeText(context, "UID disalin", android.widget.Toast.LENGTH_SHORT).show()
-                        }) { Text("Salin UID") }
+                            setAutoSync(false)
+                            auth?.signOut()
+                            signedIn = false
+                            showAccount = false
+                            message = ""
+                        }) { Text("Keluar") }
                     }
-                    Text("Kirim menu aktif, harga, ketersediaan, dan foto selama sesi ini.")
-                    Button(enabled = loaded, onClick = { syncing = true; retry++ }) {
-                        Text(if (syncing) "Kirim ulang" else "Mulai sinkronisasi")
-                    }
-                    TextButton(onClick = {
-                        syncing = false
-                        auth?.signOut()
-                        signedIn = false
-                        message = ""
-                    }) { Text("Keluar") }
                 }
             }
             if (message.isNotBlank()) Text(message)

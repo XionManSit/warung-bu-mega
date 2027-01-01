@@ -34,7 +34,7 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
  private val db by lazy { Room.databaseBuilder(applicationContext,LocalDatabase::class.java,"warung.db").addMigrations(LocalDatabase.MIGRATION_1_2, LocalDatabase.MIGRATION_2_3, LocalDatabase.MIGRATION_3_4).build() }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent {
- MaterialTheme(colorScheme=WarungColors) { Warung(db) }
+ MaterialTheme(colorScheme = WarungColors, typography = WarungTypography) { Warung(db) }
  }}
 }
 private val initial=listOf("Nasi Kare Sapi","Lontong Kare Sapi","Nasi Kare Kambing","Lontong Kare Kambing","Es Teh","Teh Anget","Es Jeruk Peras","Jeruk Anget")
@@ -74,6 +74,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
  var search by remember { mutableStateOf("") }
  val scroll = rememberScrollState()
  Scaffold(
+  containerColor = MaterialTheme.colorScheme.background,
   topBar = { WarungHeader() },
   bottomBar = { WarungNav(tab, busy) { next ->
    tab = next
@@ -100,7 +101,7 @@ private fun rp(n:Long)="Rp"+java.text.NumberFormat.getIntegerInstance(java.util.
   }
  }
  val showSync = tab == "Menu" && connections
- FirebaseMenu(context, menus, seeded && snapshot != null, showSync)
+ FirebaseMenu(context, menus, seeded && snapshot != null, showSync, showSummary = tab == "Menu")
  CatalogSync(context, menus, seeded && snapshot != null, showSync)
  if (showSync) OutlinedButton(onClick = { exportCatalog.launch("menu.json") }) { Text("Ekspor katalog website") }
  if ((tab == "Menu" || tab == "Kasir") && menus.isNotEmpty()) {
@@ -257,24 +258,30 @@ private fun MenuEditor(menu: Menu, onDismiss: () -> Unit, onSave: suspend (Menu)
  val valid = name.isNotBlank() && ((price.isEmpty() && !active) || (amount != null && amount in 1L..1_000_000_000L))
  AlertDialog(
   onDismissRequest = { if (!busy) onDismiss() },
-  title = { Text(if (menu.name.isEmpty()) "Tambah menu" else "Edit menu") },
+  containerColor = MaterialTheme.colorScheme.surface,
+  title = { Text(if (menu.name.isEmpty()) "Tambah menu" else "Edit menu", fontWeight = FontWeight.Bold) },
   text = {
    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    MenuPhoto(photo, Modifier.fillMaxWidth().height(130.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+     Checkbox(active, { active = it }, enabled = !busy)
+     Text("Menu aktif", fontWeight = FontWeight.SemiBold)
+    }
+    OutlinedTextField(name, { name = it.take(100) }, label = { Text("Nama") },
+     enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(price, { price = it.filter { c -> c in '0'..'9' }.take(10) },
+     label = { Text("Harga") }, prefix = { Text("Rp ") }, enabled = !busy, singleLine = true,
+     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+     visualTransformation = RupiahInput, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(stock, { stock = it.filter { c -> c in '0'..'9' }.take(8) },
+     label = { Text("Stok (opsional)") }, enabled = !busy, singleLine = true,
+     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+    MenuPhoto(photo, Modifier.fillMaxWidth().height(92.dp))
     Row {
      TextButton(onClick = { picker.launch("image/*") }, enabled = !busy) {
       Text(if (photo == null) "Pilih foto" else "Ganti foto")
      }
      if (photo != null) TextButton(onClick = { photo = null }, enabled = !busy) { Text("Hapus foto") }
-    }
-    OutlinedTextField(name, { name = it.take(100) }, label = { Text("Nama") }, enabled = !busy)
-    OutlinedTextField(price, { price = it.filter { c -> c in '0'..'9' }.take(10) }, label = { Text("Harga Rp") }, enabled = !busy)
-    OutlinedTextField(stock, { stock = it.filter { c -> c in '0'..'9' }.take(8) },
-     label = { Text("Stok (opsional)") }, enabled = !busy)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-     Checkbox(active, { active = it }, enabled = !busy)
-     Text("Menu aktif")
     }
     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
    }
